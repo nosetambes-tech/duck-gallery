@@ -170,7 +170,7 @@ final class Util {
         LinearLayout box = new LinearLayout(a);
         box.setOrientation(LinearLayout.VERTICAL);
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(0xFF29292B);
+        bg.setColor(Look.dialog());
         bg.setCornerRadius(28 * dp);
         box.setBackground(bg);
         box.setPadding((int) (24 * dp), (int) (24 * dp), (int) (24 * dp), (int) (8 * dp));
@@ -179,13 +179,13 @@ final class Util {
         head.setText(title);
         head.setTextSize(20);
         head.setTypeface(Typeface.DEFAULT_BOLD);
-        head.setTextColor(Color.WHITE);
+        head.setTextColor(Look.text());
         box.addView(head);
         if (detail != null) {
             TextView d = new TextView(a);
             d.setText(detail);
             d.setTextSize(14);
-            d.setTextColor(0xFFCCCCCC);
+            d.setTextColor(Look.text());
             d.setPadding(0, (int) (8 * dp), 0, 0);
             box.addView(d);
         }
@@ -195,7 +195,7 @@ final class Util {
         e.setHint(hint);
         e.setText(initial);
         e.setSelection(e.length());
-        e.setTextColor(Color.WHITE);
+        e.setTextColor(Look.text());
         e.setHintTextColor(0xFF888888);
         e.setBackgroundTintList(ColorStateList.valueOf(0xFF4A9BFF));
         LinearLayout.LayoutParams field = new LinearLayout.LayoutParams(-1, -2);
@@ -204,10 +204,10 @@ final class Util {
 
         LinearLayout row = new LinearLayout(a);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        TextView cancel = choice(a, "Cancelar", Color.WHITE);
+        TextView cancel = choice(a, "Cancelar", Look.text());
         TextView ok = choice(a, accept, 0xFF4A9BFF);
         View line = new View(a);
-        line.setBackgroundColor(0xFF4A4A4C);
+        line.setBackgroundColor(0x66888888);
         row.addView(cancel, new LinearLayout.LayoutParams(0, (int) (52 * dp), 1));
         row.addView(line, (int) dp, (int) (22 * dp));
         row.addView(ok, new LinearLayout.LayoutParams(0, (int) (52 * dp), 1));

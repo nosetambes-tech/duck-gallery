@@ -15,6 +15,7 @@ public class EditorActivity extends Activity {
     private int filter = 0; // 0 none, 1 black and white, 2 sepia
 
     @Override protected void onCreate(Bundle state) {
+        Look.apply(this);
         super.onCreate(state);
         file = new File(getIntent().getStringExtra("path"));
         original = current = Util.load(file, 3000);

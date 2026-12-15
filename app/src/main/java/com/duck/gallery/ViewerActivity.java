@@ -22,6 +22,7 @@ public class ViewerActivity extends Activity {
     private LinearLayout bar;
 
     @Override protected void onCreate(Bundle state) {
+        Look.apply(this);
         super.onCreate(state);
         file = new File(state != null ? state.getString("path") : getIntent().getStringExtra("path"));
         LinearLayout root = new LinearLayout(this);
@@ -96,11 +97,12 @@ public class ViewerActivity extends Activity {
         TextView t = new TextView(this);
         t.setText(name);
         t.setTextSize(12);
-        t.setTextColor(0xFFFFFFFF);
+        t.setTextColor(Look.text());
         t.setGravity(Gravity.CENTER);
         int pad = (int) (10 * getResources().getDisplayMetrics().density);
         t.setPadding(0, pad, 0, pad);
         t.setCompoundDrawablesWithIntrinsicBounds(0, icon, 0, 0);
+        t.setCompoundDrawableTintList(android.content.res.ColorStateList.valueOf(Look.text()));
         t.setOnClickListener(v -> run.run());
         bar.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
     }

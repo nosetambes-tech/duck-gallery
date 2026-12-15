@@ -5,6 +5,8 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.Dialog;
 import android.content.ClipData;
+import android.content.res.ColorStateList;
+import android.text.format.Formatter;
 import android.content.Intent;
 import android.media.MediaScannerConnection;
 import android.content.pm.PackageManager;
@@ -29,7 +31,7 @@ public class MainActivity extends Activity {
     private static final int NONE = 0, VIDEOS = 1, FAVORITES = 2, RECENT = 3, TRASH = 4,
             SETTINGS = 5, DUPLICATES = 6;
     private static final int ALL = 0, IMAGES = 1, ONLY_VIDEOS = 2, GIFS = 3;
-    private static final int BLUE = 0xFF4A9BFF, CARD = 0xFF222224;
+    private static final int BLUE = 0xFF4A9BFF;
 
     private static final class Row {
         String label;          // section title
@@ -69,6 +71,7 @@ public class MainActivity extends Activity {
     private TextView compactTitle;
 
     @Override protected void onCreate(Bundle state) {
+        Look.apply(this);
         super.onCreate(state);
         watchCrashes();
         if (state != null) {
@@ -97,7 +100,7 @@ public class MainActivity extends Activity {
         // Small title bar shown once the big header has scrolled away.
         compact = new LinearLayout(this);
         compact.setGravity(Gravity.CENTER_VERTICAL);
-        compact.setBackgroundColor(0xF0000000);
+        compact.setBackgroundColor(Look.topBar());
         compact.setPadding(dp(16), 0, dp(8), 0);
         compactTitle = text("", 18, Gravity.START);
         compactTitle.setTypeface(Typeface.DEFAULT_BOLD);
@@ -112,7 +115,7 @@ public class MainActivity extends Activity {
         bar = new LinearLayout(this);
         bar.setGravity(Gravity.CENTER);
         bar.setPadding(dp(4), dp(4), dp(4), dp(4));
-        bar.setBackground(round(0xF0222224, 36));
+        bar.setBackground(round(Look.bar(), 36));
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-1, dp(68), Gravity.BOTTOM);
         lp.setMargins(dp(12), 0, dp(12), dp(10));
         root.addView(bar, lp);
@@ -289,13 +292,15 @@ public class MainActivity extends Activity {
         return t;
     }
 
-    private TextView circle(boolean on) {
+    private TextView circle(boolean on) { return circle(on, Color.WHITE, Color.BLACK); }
+
+    private TextView circle(boolean on, int ring, int check) {
         TextView t = text(on ? "✓" : "", 15, Gravity.CENTER);
-        t.setTextColor(Color.BLACK);
+        t.setTextColor(check);
         GradientDrawable g = new GradientDrawable();
         g.setShape(GradientDrawable.OVAL);
-        g.setColor(on ? Color.WHITE : 0x33000000);
-        g.setStroke(dp(2), Color.WHITE);
+        g.setColor(on ? ring : 0x22000000);
+        g.setStroke(dp(2), ring);
         t.setBackground(g);
         return t;
     }
@@ -328,7 +333,7 @@ public class MainActivity extends Activity {
         LinearLayout every = new LinearLayout(this);
         every.setOrientation(LinearLayout.VERTICAL);
         every.setGravity(Gravity.CENTER_HORIZONTAL);
-        every.addView(circle(!all.isEmpty() && selected.containsAll(all)), dp(26), dp(26));
+        every.addView(circle(!all.isEmpty() && selected.containsAll(all), Look.text(), Look.background()), dp(26), dp(26));
         every.addView(text("Todo", 13, Gravity.CENTER));
         every.setOnClickListener(v -> selectGroup(all));
         actions.addView(every);
@@ -424,6 +429,24 @@ public class MainActivity extends Activity {
     }
 
     private void buildSettings() {
+        rows.add(wrap(setting(R.drawable.ic_palette, 0xFF9C5BE8, "Color de fondo",
+                Look.light ? "Blanco" : "Negro", () -> new AlertDialog.Builder(this).setTitle("Color de fondo")
+                        .setSingleChoiceItems(new String[]{"Negro", "Blanco"}, Look.light ? 1 : 0, (d, i) -> {
+                            d.dismiss();
+                            Look.setLight(this, i == 1);
+                            recreate();
+                        }).show())));
+        rows.add(wrap(setting(R.drawable.ic_letters, 0xFF4A9BFF, "Color de letras",
+                Look.inkName(Look.ink()), () -> {
+                    String[] names = new String[Look.INKS.length];
+                    for (int i = 0; i < names.length; i++) names[i] = Look.inkName(i);
+                    new AlertDialog.Builder(this).setTitle("Color de letras")
+                            .setSingleChoiceItems(names, Look.ink(), (d, i) -> {
+                                d.dismiss();
+                                Look.setInk(this, i);
+                                recreate();
+                            }).show();
+                })));
         rows.add(wrap(setting(R.drawable.ic_heart, 0xFFEF5A6F, "Favoritos",
                 Store.favorites().size() + " elementos", () -> open(FAVORITES))));
         rows.add(wrap(setting(R.drawable.ic_trash, 0xFFF07427, "Papelera",
@@ -548,7 +571,7 @@ public class MainActivity extends Activity {
 
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setBackground(round(0xFF39393B, 22));
+        box.setBackground(round(Look.popup(), 22));
         box.setPadding(0, dp(8), 0, dp(8));
         PopupWindow popup = new PopupWindow(box, dp(240), -2, true);
         for (int i = 0; i < names.size(); i++) {
@@ -568,7 +591,7 @@ public class MainActivity extends Activity {
         sheet.requestWindowFeature(Window.FEATURE_NO_TITLE);
         GridLayout grid = new GridLayout(this);
         grid.setColumnCount(4);
-        grid.setBackground(round(CARD, 30));
+        grid.setBackground(round(Look.card(), 30));
         grid.setPadding(dp(8), dp(16), dp(8), dp(8));
         int width = getResources().getDisplayMetrics().widthPixels - dp(24);
         Object[][] entries = {
@@ -584,8 +607,9 @@ public class MainActivity extends Activity {
             item.setPadding(0, dp(8), 0, dp(12));
             ImageView i = new ImageView(this);
             i.setImageResource((Integer) e[1]);
+            i.setColorFilter(Look.text());
             i.setPadding(dp(14), dp(14), dp(14), dp(14));
-            i.setBackground(round(0xFF39393B, 28));
+            i.setBackground(round(Look.popup(), 28));
             item.addView(i, dp(52), dp(52));
             TextView t = text((String) e[0], 13, Gravity.CENTER);
             t.setPadding(0, dp(8), 0, 0);
@@ -779,7 +803,8 @@ public class MainActivity extends Activity {
         TextView t = text(text, 13, Gravity.CENTER);
         t.setPadding(0, dp(8), 0, dp(4));
         t.setCompoundDrawablesWithIntrinsicBounds(0, icon, 0, 0);
-        if (active) t.setBackground(round(0xFF3A3A3D, 32));
+        t.setCompoundDrawableTintList(ColorStateList.valueOf(Look.text()));
+        if (active) t.setBackground(round(Look.active(), 32));
         t.setOnClickListener(v -> run.run());
         bar.addView(t, new LinearLayout.LayoutParams(0, -1, 1));
     }
@@ -885,7 +910,7 @@ public class MainActivity extends Activity {
         TextView t = new TextView(this);
         t.setText(s);
         t.setTextSize(size);
-        t.setTextColor(Color.WHITE);
+        t.setTextColor(Look.text());
         t.setGravity(gravity);
         return t;
     }
@@ -893,6 +918,7 @@ public class MainActivity extends Activity {
     private ImageView icon(int res, Runnable run) {
         ImageView i = new ImageView(this);
         i.setImageResource(res);
+        i.setColorFilter(Look.text());
         i.setPadding(dp(14), dp(14), dp(14), dp(14));
         i.setOnClickListener(v -> run.run());
         return i;
@@ -900,6 +926,7 @@ public class MainActivity extends Activity {
 
     private View pill(String s, Runnable run) {
         TextView t = text(s, 15, Gravity.CENTER);
+        t.setTextColor(Color.WHITE);
         t.setBackground(round(BLUE, 28));
         t.setPadding(dp(24), dp(13), dp(24), dp(13));
         t.setOnClickListener(v -> run.run());
@@ -914,7 +941,7 @@ public class MainActivity extends Activity {
         LinearLayout line = new LinearLayout(this);
         line.setGravity(Gravity.CENTER_VERTICAL);
         line.setPadding(dp(16), dp(14), dp(16), dp(14));
-        line.setBackground(round(CARD, 18));
+        line.setBackground(round(Look.card(), 18));
         ImageView i = new ImageView(this);
         i.setImageResource(res);
         i.setPadding(dp(8), dp(8), dp(8), dp(8));
@@ -951,12 +978,21 @@ public class MainActivity extends Activity {
         box.addView(shade, -1, -1);
         LinearLayout words = new LinearLayout(this);
         words.setOrientation(LinearLayout.VERTICAL);
-        words.addView(text(name(dir), 32, Gravity.CENTER), -1, -2);
-        words.addView(text(own.size() + " archivos", 14, Gravity.CENTER), -1, -2);
+        TextView heading = text(name(dir), 32, Gravity.CENTER);
+        heading.setTextColor(Color.WHITE);
+        words.addView(heading, -1, -2);
+        long bytes = 0;
+        for (File f : own) bytes += f.length();
+        TextView summary = text((own.size() == 1 ? "1 archivo" : own.size() + " archivos")
+                + "  ·  " + Formatter.formatFileSize(this, bytes), 14, Gravity.CENTER);
+        summary.setTextColor(Color.WHITE);
+        words.addView(summary, -1, -2);
         words.setPadding(0, 0, 0, dp(20));
         box.addView(words, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
         ImageView back = icon(R.drawable.ic_back, this::back);
         ImageView more = icon(R.drawable.ic_more, this::overflow);
+        back.setColorFilter(Color.WHITE);
+        more.setColorFilter(Color.WHITE);
         back.setBackground(round(0xCC222224, 26));
         more.setBackground(round(0xCC222224, 26));
         FrameLayout.LayoutParams left = new FrameLayout.LayoutParams(dp(52), dp(52), Gravity.TOP | Gravity.START);
@@ -1011,7 +1047,7 @@ public class MainActivity extends Activity {
         image.setScaleType(ImageView.ScaleType.CENTER_CROP);
         cell.addView(image, -1, -1);
         if (card) {
-            cell.setBackground(round(CARD, 22));
+            cell.setBackground(round(Look.card(), 22));
             cell.setClipToOutline(true);
             Library.Info info = library.info(f);
             File cover = info.cover;
@@ -1026,17 +1062,22 @@ public class MainActivity extends Activity {
             else {
                 image.setScaleType(ImageView.ScaleType.CENTER);
                 image.setImageResource(R.drawable.ic_folder);
+                image.setColorFilter(Look.text());
             }
             TextView t = text(name(f) + "\n" + count, 14, Gravity.CENTER_HORIZONTAL | Gravity.BOTTOM);
             t.setMaxLines(2);
             t.setPadding(dp(6), 0, dp(6), dp(10));
-            t.setShadowLayer(8, 0, 2, Color.BLACK);
-            t.setBackgroundColor(0x33000000);
+            if (cover != null) { // over a photo: white with shadow
+                t.setTextColor(Color.WHITE);
+                t.setShadowLayer(8, 0, 2, Color.BLACK);
+                t.setBackgroundColor(0x33000000);
+            }
             cell.addView(t, -1, -1);
         } else {
             thumbnail(image, f);
             if (Util.isVideo(f) || Util.isGif(f)) {
                 TextView badge = text(Util.isVideo(f) ? "▶" : "GIF", 12, Gravity.CENTER);
+                badge.setTextColor(Color.WHITE);
                 badge.setBackground(round(0x99000000, 10));
                 badge.setPadding(dp(7), dp(2), dp(7), dp(2));
                 FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END);
@@ -1073,7 +1114,7 @@ public class MainActivity extends Activity {
                 LinearLayout line = new LinearLayout(MainActivity.this);
                 line.setGravity(Gravity.CENTER_VERTICAL);
                 line.setPadding(dp(20), 0, 0, 0);
-                line.addView(circle(selected.containsAll(r.group)), dp(26), dp(26));
+                line.addView(circle(selected.containsAll(r.group), Look.text(), Look.background()), dp(26), dp(26));
                 t.setPadding(dp(14), dp(18), dp(18), dp(10));
                 line.addView(t);
                 line.setOnClickListener(v -> selectGroup(r.group));
