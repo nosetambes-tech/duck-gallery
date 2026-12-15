@@ -1,0 +1,68 @@
+package com.duck.gallery;
+
+import android.content.ContentProvider;
+import android.content.ContentValues;
+import android.database.Cursor;
+import android.database.MatrixCursor;
+import android.net.Uri;
+import android.os.ParcelFileDescriptor;
+import android.provider.OpenableColumns;
+import android.webkit.MimeTypeMap;
+import java.io.File;
+import java.io.FileNotFoundException;
+import java.io.IOException;
+import java.util.Locale;
+
+/** Lets other apps read files from the archive (to open or send them), and nothing else. */
+public class ArchiveProvider extends ContentProvider {
+    static final String AUTH = "com.duck.gallery.archive";
+
+    static Uri uri(File f) {
+        String rel = f.getPath().substring(ArchiveActivity.ROOT.getPath().length() + 1);
+        return new Uri.Builder().scheme("content").authority(AUTH).encodedPath("/" + Uri.encode(rel, "/")).build();
+    }
+
+    static String mime(File f) {
+        String n = f.getName().toLowerCase(Locale.ROOT);
+        int dot = n.lastIndexOf('.');
+        String type = dot < 0 ? null : MimeTypeMap.getSingleton().getMimeTypeFromExtension(n.substring(dot + 1));
+        return type != null ? type : "application/octet-stream";
+    }
+
+    private File file(Uri u) throws FileNotFoundException {
+        try {
+            String rel = u.getPath() == null ? "" : u.getPath();
+            File f = new File(ArchiveActivity.ROOT, rel).getCanonicalFile();
+            String root = ArchiveActivity.ROOT.getCanonicalPath() + File.separator;
+            if (!f.getPath().startsWith(root) || !f.isFile()) throw new FileNotFoundException();
+            return f;
+        } catch (IOException e) {
+            throw new FileNotFoundException();
+        }
+    }
+
+    @Override public boolean onCreate() { return true; }
+
+    @Override public ParcelFileDescriptor openFile(Uri u, String mode) throws FileNotFoundException {
+        return ParcelFileDescriptor.open(file(u), ParcelFileDescriptor.MODE_READ_ONLY);
+    }
+
+    @Override public String getType(Uri u) {
+        try { return mime(file(u)); } catch (FileNotFoundException e) { return null; }
+    }
+
+    @Override public Cursor query(Uri u, String[] projection, String sel, String[] args, String order) {
+        try {
+            File f = file(u);
+            MatrixCursor c = new MatrixCursor(new String[]{OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE});
+            c.addRow(new Object[]{f.getName(), f.length()});
+            return c;
+        } catch (FileNotFoundException e) {
+            return null;
+        }
+    }
+
+    @Override public Uri insert(Uri u, ContentValues v) { return null; }
+    @Override public int delete(Uri u, String s, String[] a) { return 0; }
+    @Override public int update(Uri u, ContentValues v, String s, String[] a) { return 0; }
+}

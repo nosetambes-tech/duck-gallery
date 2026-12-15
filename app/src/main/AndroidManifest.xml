@@ -16,6 +16,10 @@
         <activity android:name=".VaultActivity"
             android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout"
             android:windowSoftInputMode="adjustResize"/>
+        <activity android:name=".ArchiveActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout"/>
+        <provider android:name=".ArchiveProvider" android:authorities="com.duck.gallery.archive"
+            android:exported="false" android:grantUriPermissions="true"/>
         <activity android:name=".NotesActivity"
             android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout"
             android:windowSoftInputMode="adjustResize"/>

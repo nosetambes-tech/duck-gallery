@@ -31,7 +31,7 @@ public class MainActivity extends Activity {
     private static final int NONE = 0, VIDEOS = 1, FAVORITES = 2, RECENT = 3, TRASH = 4,
             SETTINGS = 5, DUPLICATES = 6;
     private static final int ALL = 0, IMAGES = 1, ONLY_VIDEOS = 2, GIFS = 3;
-    private static final int BLUE = 0xFF4A9BFF, NOTES = 99;
+    private static final int BLUE = 0xFF4A9BFF, NOTES = 99, ARCHIVE = 98;
 
     private static final class Row {
         String label;          // section title
@@ -500,7 +500,7 @@ public class MainActivity extends Activity {
                 String.format(Locale.US, "%.1f GB libres de %.1f GB",
                         s.getAvailableBytes() / 1e9, s.getTotalBytes() / 1e9), () -> { })));
         rows.add(wrap(setting(R.drawable.ic_info, 0xFF8E8E93, "Información", "Duck Gallery", () ->
-                new AlertDialog.Builder(this).setIcon(R.drawable.duck).setTitle("Duck Gallery")
+                new AlertDialog.Builder(this).setIcon(R.drawable.duck_logo).setTitle("Duck Gallery")
                         .setMessage("Tu galería con pato. 🦆").setPositiveButton("Cerrar", null).show())));
     }
 
@@ -640,6 +640,7 @@ public class MainActivity extends Activity {
                 {"Recientes", R.drawable.ic_recent, RECENT},
                 {"Papelera", R.drawable.ic_trash, TRASH},
                 {"Notas", R.drawable.ic_note, NOTES},
+                {"Archivador", R.drawable.ic_archive, ARCHIVE},
                 {"Ajustes", R.drawable.ic_settings, SETTINGS}};
         for (Object[] e : entries) {
             LinearLayout item = new LinearLayout(this);
@@ -658,6 +659,7 @@ public class MainActivity extends Activity {
             item.setOnClickListener(v -> {
                 sheet.dismiss();
                 if ((Integer) e[2] == NOTES) startActivity(new Intent(this, NotesActivity.class));
+                else if ((Integer) e[2] == ARCHIVE) startActivity(new Intent(this, ArchiveActivity.class));
                 else open((Integer) e[2]);
             });
             grid.addView(item, new ViewGroup.LayoutParams((width - dp(16)) / 4, -2));
