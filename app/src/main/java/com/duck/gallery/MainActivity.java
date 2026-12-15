@@ -66,6 +66,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
+        watchCrashes();
         if (state != null) {
             tab = state.getInt("tab");
             screen = state.getInt("screen");
@@ -84,7 +85,7 @@ public class MainActivity extends Activity {
         list.setOnScrollListener(new AbsListView.OnScrollListener() {
             public void onScrollStateChanged(AbsListView v, int s) { }
             public void onScroll(AbsListView v, int first, int visible, int total) {
-                compact.setVisibility(first > 0 ? View.VISIBLE : View.GONE);
+                if (compact != null) compact.setVisibility(first > 0 ? View.VISIBLE : View.GONE);
             }
         });
         root.addView(list, -1, -1);
@@ -109,6 +110,41 @@ public class MainActivity extends Activity {
         lp.setMargins(dp(12), 0, dp(12), dp(10));
         root.addView(bar, lp);
         setContentView(root);
+    }
+
+    /** If the app ever closes by itself, the next start shows why, to make fixing it possible. */
+    private void watchCrashes() {
+        File log = new File(getFilesDir(), "crash.txt");
+        if (log.exists()) {
+            try (BufferedReader r = new BufferedReader(new FileReader(log))) {
+                StringBuilder message = new StringBuilder();
+                for (String line; (line = r.readLine()) != null && message.length() < 1500; )
+                    message.append(line).append('\n');
+                new AlertDialog.Builder(this).setTitle("La app se cerró. Manda una captura de esto")
+                        .setMessage(message).setPositiveButton("Cerrar", null).show();
+            } catch (IOException ignored) { }
+            log.delete();
+        }
+        Thread.UncaughtExceptionHandler next = Thread.getDefaultUncaughtExceptionHandler();
+        if (next != null && next.getClass().getName().startsWith("com.duck")) return;
+        Thread.setDefaultUncaughtExceptionHandler(new CrashLog(log, next));
+    }
+
+    private static final class CrashLog implements Thread.UncaughtExceptionHandler {
+        private final File log;
+        private final Thread.UncaughtExceptionHandler next;
+
+        CrashLog(File log, Thread.UncaughtExceptionHandler next) {
+            this.log = log;
+            this.next = next;
+        }
+
+        @Override public void uncaughtException(Thread t, Throwable e) {
+            try (PrintWriter w = new PrintWriter(log)) {
+                e.printStackTrace(w);
+            } catch (IOException ignored) { }
+            if (next != null) next.uncaughtException(t, e);
+        }
     }
 
     @Override protected void onSaveInstanceState(Bundle out) {
