@@ -1,4 +1,4 @@
-# Duck Gallery
+# Archivitos
 
 Galería sencilla para Android.
 

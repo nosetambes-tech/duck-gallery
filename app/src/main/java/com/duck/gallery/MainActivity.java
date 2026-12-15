@@ -499,8 +499,8 @@ public class MainActivity extends Activity {
         rows.add(wrap(setting(R.drawable.ic_storage, 0xFF4CBB50, "Almacenamiento",
                 String.format(Locale.US, "%.1f GB libres de %.1f GB",
                         s.getAvailableBytes() / 1e9, s.getTotalBytes() / 1e9), () -> { })));
-        rows.add(wrap(setting(R.drawable.ic_info, 0xFF8E8E93, "Información", "Duck Gallery", () ->
-                new AlertDialog.Builder(this).setIcon(R.drawable.duck_logo).setTitle("Duck Gallery")
+        rows.add(wrap(setting(R.drawable.ic_info, 0xFF8E8E93, "Información", "Archivitos", () ->
+                new AlertDialog.Builder(this).setIcon(R.drawable.duck_logo).setTitle("Archivitos")
                         .setMessage("Tu galería con pato. 🦆").setPositiveButton("Cerrar", null).show())));
     }
 

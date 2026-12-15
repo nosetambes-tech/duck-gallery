@@ -224,6 +224,46 @@ public class ArchiveActivity extends Activity {
 
     private int dp(float v) { return Ui.dp(this, v); }
 
+    /** USB drives and SD cards that are plugged in right now. */
+    private List<File> volumes() {
+        List<File> out = new ArrayList<>();
+        try {
+            File[] mine = getExternalFilesDirs(null);
+            if (mine != null) for (File d : mine) {
+                if (d == null) continue;
+                String p = d.getAbsolutePath();
+                int i = p.indexOf("/Android/data/");
+                if (i > 0) {
+                    File r = new File(p.substring(0, i));
+                    if (!r.equals(ROOT) && r.isDirectory() && !out.contains(r)) out.add(r);
+                }
+            }
+            File[] all = new File("/storage").listFiles(); // USB drives show up here too
+            if (all != null) for (File f : all) {
+                String n = f.getName();
+                if (n.equals("emulated") || n.equals("self") || !f.isDirectory() || !f.canRead() || out.contains(f)) continue;
+                out.add(f);
+            }
+        } catch (RuntimeException ignored) { }
+        return out;
+    }
+
+    private boolean isRoot(File d) { return d.equals(ROOT) || volumes().contains(d); }
+
+    private String volumeName(File root) {
+        try {
+            android.os.storage.StorageVolume v = ((android.os.storage.StorageManager) getSystemService(STORAGE_SERVICE)).getStorageVolume(root);
+            if (v != null && v.getDescription(this) != null) return v.getDescription(this);
+        } catch (RuntimeException ignored) { }
+        return "Memoria externa";
+    }
+
+    /** The drive a file lives on. */
+    private File volumeOf(File f) {
+        for (File v : volumes()) if (f.getPath().startsWith(v.getPath() + "/") || f.equals(v)) return v;
+        return ROOT;
+    }
+
     private boolean hasAccess() {
         return Build.VERSION.SDK_INT < 30 || Environment.isExternalStorageManager();
     }
@@ -367,7 +407,7 @@ public class ArchiveActivity extends Activity {
 
     private String title() {
         switch (screen) {
-            case FOLDER: return dir.equals(ROOT) ? "Almacenamiento" : dir.getName();
+            case FOLDER: return dir.equals(ROOT) ? "Almacenamiento" : isRoot(dir) ? volumeName(dir) : dir.getName();
             case CATEGORY: return CAT_NAMES[cat];
             case ANALYSIS: return "Análisis de almacenamiento";
             case TRASH: return "Papelera de reciclaje";
@@ -487,7 +527,16 @@ public class ArchiveActivity extends Activity {
         long trashSize = s == null ? 0 : s.trashSize;
         int trashCount = s == null ? 0 : s.trashCount;
 
-        View[] tiles = {
+        List<View> extra = new ArrayList<>();
+        for (File v : volumes()) {
+            String detail;
+            try {
+                StatFs vs = new StatFs(v.getPath());
+                detail = size(vs.getTotalBytes() - vs.getAvailableBytes()) + " / " + size(vs.getTotalBytes());
+            } catch (RuntimeException e) { detail = "No disponible"; }
+            extra.add(tile(R.drawable.ic_storage, 0xFF43A047, volumeName(v), detail, () -> go(FOLDER, v, 0)));
+        }
+        View[] base = {
                 tile(R.drawable.ic_storage, 0xFF9E9E9E, "Almacenamiento", usedText, () -> go(FOLDER, ROOT, 0)),
                 tile(R.drawable.ic_download, 0xFFF0A93B, "Descargas", dl, () -> {
                     File d = new File(ROOT, "Download");
@@ -504,6 +553,9 @@ public class ArchiveActivity extends Activity {
                 tile(R.drawable.ic_trash, 0xFF78909C, "Papelera de reciclaje", s == null ? "Calculando…" : trashCount == 0 ? "0 B" : size(trashSize) + " (" + trashCount + ")",
                         () -> go(TRASH, ROOT, 0)),
         };
+        List<View> all = new ArrayList<>(Arrays.asList(base));
+        all.addAll(1, extra);
+        View[] tiles = all.toArray(new View[0]);
         for (int i = 0; i < tiles.length; i += 3) {
             LinearLayout row = new LinearLayout(this);
             row.setPadding(dp(8), dp(6), dp(8), dp(6));
@@ -945,7 +997,10 @@ public class ArchiveActivity extends Activity {
     private void delete() {
         if (refuseLocked()) return;
         List<File> files = new ArrayList<>(), dirs = new ArrayList<>();
-        for (File f : picked) (f.isDirectory() ? dirs : files).add(f);
+        for (File f : picked) {
+            if (f.isDirectory() || !f.getPath().startsWith(ROOT.getPath() + "/")) dirs.add(f); // drives have no recycle bin
+            else files.add(f);
+        }
         String msg = dirs.isEmpty() ? "¿Enviar lo seleccionado a la papelera de reciclaje?"
                 : "¿Eliminar para siempre las carpetas seleccionadas con todo su contenido?"
                 + (files.isEmpty() ? "" : "\nLos archivos sueltos irán a la papelera.");
@@ -994,10 +1049,10 @@ public class ArchiveActivity extends Activity {
     /** Folder chooser: walks the phone's folders; "Mover aquí" moves the selection into the one shown. */
     private void move() {
         if (refuseLocked()) return;
-        chooseFolder(picked.iterator().next().getParentFile() != null ? ROOT : ROOT);
+        chooseFolder(volumeOf(picked.iterator().next()), volumeOf(picked.iterator().next()));
     }
 
-    private void chooseFolder(File cur) {
+    private void chooseFolder(File cur, File base) {
         List<File> subs = new ArrayList<>();
         File[] all = cur.listFiles();
         if (all != null) for (File f : all) if (f.isDirectory() && !f.getName().startsWith(".")) {
@@ -1007,16 +1062,17 @@ public class ArchiveActivity extends Activity {
         }
         subs.sort((a, b) -> a.getName().compareToIgnoreCase(b.getName()));
         List<String> names = new ArrayList<>();
-        if (!cur.equals(ROOT)) names.add("⬆  Atrás");
+        if (!cur.equals(base)) names.add("⬆  Atrás");
         for (File f : subs) names.add("📁  " + f.getName());
-        String where = cur.equals(ROOT) ? "Almacenamiento" : cur.getPath().substring(ROOT.getPath().length() + 1).replace("/", "  ›  ");
+        String where = cur.equals(base) ? (base.equals(ROOT) ? "Almacenamiento" : volumeName(base))
+                : cur.getPath().substring(base.getPath().length() + 1).replace("/", "  ›  ");
         new AlertDialog.Builder(this).setTitle(where)
                 .setItems(names.toArray(new String[0]), (d, i) -> {
-                    if (!cur.equals(ROOT)) {
-                        if (i == 0) { chooseFolder(cur.getParentFile()); return; }
+                    if (!cur.equals(base)) {
+                        if (i == 0) { chooseFolder(cur.getParentFile(), base); return; }
                         i--;
                     }
-                    chooseFolder(subs.get(i));
+                    chooseFolder(subs.get(i), base);
                 })
                 .setPositiveButton("Mover aquí", (d, w) -> {
                     int failed = 0;
@@ -1024,7 +1080,7 @@ public class ArchiveActivity extends Activity {
                     if (failed > 0) Util.toast(this, "No se pudieron mover: " + failed);
                     done();
                 })
-                .setNeutralButton("Nueva carpeta", (d, w) -> newFolder(cur, () -> chooseFolder(cur)))
+                .setNeutralButton("Nueva carpeta", (d, w) -> newFolder(cur, () -> chooseFolder(cur, base)))
                 .setNegativeButton("Cancelar", null).show();
     }
 
@@ -1034,7 +1090,7 @@ public class ArchiveActivity extends Activity {
         if (selecting) { selecting = false; picked.clear(); reload(); }
         else if (!query.isEmpty()) { query = ""; reload(); }
         else if (screen == HOME) finish();
-        else if (screen == FOLDER && !dir.equals(ROOT)) { dir = dir.getParentFile(); reload(); list.setSelection(0); }
+        else if (screen == FOLDER && !isRoot(dir)) { dir = dir.getParentFile(); reload(); list.setSelection(0); }
         else go(HOME, ROOT, 0);
     }
 

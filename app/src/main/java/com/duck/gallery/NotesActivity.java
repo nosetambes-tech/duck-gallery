@@ -525,7 +525,7 @@ public class NotesActivity extends Activity {
         LinearLayout p = new LinearLayout(this);
         p.setOrientation(LinearLayout.VERTICAL);
         p.setPadding(0, dp(24), 0, dp(24));
-        TextView head = Ui.text(this, "Duck Notas", 24, Ui.BLUE, Gravity.START);
+        TextView head = Ui.text(this, "Notas", 24, Ui.BLUE, Gravity.START);
         head.setTypeface(Typeface.DEFAULT_BOLD);
         head.setPadding(dp(24), dp(12), dp(24), dp(16));
         p.addView(head);
@@ -538,8 +538,8 @@ public class NotesActivity extends Activity {
         p.addView(entry(R.drawable.ic_hash, "Etiquetas", tagFilter != null, this::tagsDialog));
         p.addView(section(""));
         p.addView(entry(R.drawable.ic_settings, "Ajustes", false, this::settingsDialog));
-        p.addView(entry(R.drawable.ic_info, "Acerca de", false, () -> new AlertDialog.Builder(this).setTitle("Duck Notas")
-                .setMessage("Bloc de notas de Duck Gallery. Tus notas se guardan en este teléfono, en una carpeta oculta de la app.")
+        p.addView(entry(R.drawable.ic_info, "Acerca de", false, () -> new AlertDialog.Builder(this).setTitle("Notas")
+                .setMessage("Bloc de notas de Archivitos. Tus notas se guardan en este teléfono, en una carpeta oculta de la app.")
                 .setPositiveButton("Cerrar", null).show()));
         sv.addView(p, -1, -2);
         overlay.addView(sv, new FrameLayout.LayoutParams(dp(290), -1, Gravity.START));

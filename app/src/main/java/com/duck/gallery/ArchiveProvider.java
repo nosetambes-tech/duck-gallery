@@ -17,7 +17,11 @@ import java.util.Locale;
 public class ArchiveProvider extends ContentProvider {
     static final String AUTH = "com.duck.gallery.archive";
 
+    private static final String VOL = "/_vol";
+
     static Uri uri(File f) {
+        if (!f.getPath().startsWith(Util.ROOT.getPath() + "/"))
+            return new Uri.Builder().scheme("content").authority(AUTH).encodedPath(VOL + Uri.encode(f.getPath(), "/")).build(); // USB or SD card
         String rel = f.getPath().substring(Util.ROOT.getPath().length() + 1);
         return new Uri.Builder().scheme("content").authority(AUTH).encodedPath("/" + Uri.encode(rel, "/")).build();
     }
@@ -32,6 +36,14 @@ public class ArchiveProvider extends ContentProvider {
     private File file(Uri u) throws FileNotFoundException {
         try {
             String rel = u.getPath() == null ? "" : u.getPath();
+            if (rel.startsWith(VOL + "/storage/")) {
+                File v = new File(rel.substring(VOL.length())).getCanonicalFile();
+                String p = v.getPath();
+                if (!p.startsWith("/storage/") || p.startsWith("/storage/emulated") || p.startsWith("/storage/self") || !v.isFile())
+                    throw new FileNotFoundException();
+                for (String part : p.split("/")) if (part.startsWith(".")) throw new FileNotFoundException();
+                return v;
+            }
             File f = new File(Util.ROOT, rel).getCanonicalFile();
             String root = Util.ROOT.getCanonicalPath() + File.separator;
             if (!f.getPath().startsWith(root) || !f.isFile()) throw new FileNotFoundException();
