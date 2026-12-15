@@ -9,6 +9,7 @@ import java.io.File;
 import java.util.List;
 
 public class ViewerActivity extends Activity {
+    static List<File> sequence; // photos in the order shown on screen
     private File file;
     private ImageView image;
 
@@ -51,7 +52,7 @@ public class ViewerActivity extends Activity {
     private void show() { image.setImageBitmap(Util.load(file, 2048)); }
 
     private void step(int by) {
-        List<File> all = Util.images(file.getParentFile());
+        List<File> all = sequence != null && sequence.contains(file) ? sequence : Util.images(file.getParentFile());
         int i = all.indexOf(file) + by;
         if (i >= 0 && i < all.size()) { file = all.get(i); show(); }
     }
