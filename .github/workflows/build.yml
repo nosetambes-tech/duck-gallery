@@ -14,6 +14,15 @@ jobs:
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: "8.9" }
+      - name: Recuperar la firma
+        uses: actions/cache@v4
+        with:
+          path: ~/duck.keystore
+          key: duck-keystore-v1
+      - name: Crear la firma si no existe
+        run: |
+          [ -f ~/duck.keystore ] || keytool -genkeypair -keystore ~/duck.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Duck Gallery"
+          echo "DUCK_KEYSTORE=$HOME/duck.keystore" >> "$GITHUB_ENV"
       - run: gradle assembleDebug
       - name: Publicar APK
         env:

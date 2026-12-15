@@ -2,6 +2,13 @@ package com.duck.gallery;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.Dialog;
+import android.content.res.ColorStateList;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.GradientDrawable;
+import android.text.Editable;
+import android.text.TextWatcher;
+import android.view.*;
 import android.content.Context;
 import android.graphics.*;
 import android.media.ExifInterface;
@@ -153,16 +160,100 @@ final class Util {
     }
 
     static void ask(Activity a, String title, String initial, TextAction action) {
+        ask(a, title, null, "Nombre", "Aceptar", initial, action);
+    }
+
+    /** Rounded dark dialog with a text field; the right button wakes up once there is a name. */
+    static void ask(Activity a, String title, String detail, String hint, String accept,
+                    String initial, TextAction action) {
+        float dp = a.getResources().getDisplayMetrics().density;
+        LinearLayout box = new LinearLayout(a);
+        box.setOrientation(LinearLayout.VERTICAL);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(0xFF29292B);
+        bg.setCornerRadius(28 * dp);
+        box.setBackground(bg);
+        box.setPadding((int) (24 * dp), (int) (24 * dp), (int) (24 * dp), (int) (8 * dp));
+
+        TextView head = new TextView(a);
+        head.setText(title);
+        head.setTextSize(20);
+        head.setTypeface(Typeface.DEFAULT_BOLD);
+        head.setTextColor(Color.WHITE);
+        box.addView(head);
+        if (detail != null) {
+            TextView d = new TextView(a);
+            d.setText(detail);
+            d.setTextSize(14);
+            d.setTextColor(0xFFCCCCCC);
+            d.setPadding(0, (int) (8 * dp), 0, 0);
+            box.addView(d);
+        }
         EditText e = new EditText(a);
         e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        e.setSingleLine(true);
+        e.setHint(hint);
         e.setText(initial);
-        new AlertDialog.Builder(a).setTitle(title).setView(e)
-                .setPositiveButton("Aceptar", (d, w) -> {
-                    String s = e.getText().toString().trim();
-                    if (s.isEmpty() || s.contains("/") || s.startsWith(".")) toast(a, "Nombre no válido");
-                    else action.run(s);
-                })
-                .setNegativeButton("Cancelar", null).show();
+        e.setSelection(e.length());
+        e.setTextColor(Color.WHITE);
+        e.setHintTextColor(0xFF888888);
+        e.setBackgroundTintList(ColorStateList.valueOf(0xFF4A9BFF));
+        LinearLayout.LayoutParams field = new LinearLayout.LayoutParams(-1, -2);
+        field.setMargins(0, (int) (18 * dp), 0, (int) (10 * dp));
+        box.addView(e, field);
+
+        LinearLayout row = new LinearLayout(a);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        TextView cancel = choice(a, "Cancelar", Color.WHITE);
+        TextView ok = choice(a, accept, 0xFF4A9BFF);
+        View line = new View(a);
+        line.setBackgroundColor(0xFF4A4A4C);
+        row.addView(cancel, new LinearLayout.LayoutParams(0, (int) (52 * dp), 1));
+        row.addView(line, (int) dp, (int) (22 * dp));
+        row.addView(ok, new LinearLayout.LayoutParams(0, (int) (52 * dp), 1));
+        box.addView(row);
+
+        Dialog dialog = new Dialog(a);
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        dialog.setContentView(box);
+        Window w = dialog.getWindow();
+        w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+        w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE
+                | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+
+        Runnable state = () -> {
+            boolean ready = e.getText().toString().trim().length() > 0;
+            ok.setEnabled(ready);
+            ok.setAlpha(ready ? 1f : 0.4f);
+        };
+        e.addTextChangedListener(new TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int x, int y, int z) { }
+            public void onTextChanged(CharSequence s, int x, int y, int z) { state.run(); }
+            public void afterTextChanged(Editable s) { }
+        });
+        state.run();
+        cancel.setOnClickListener(v -> dialog.dismiss());
+        ok.setOnClickListener(v -> {
+            String s = e.getText().toString().trim();
+            if (s.contains("/") || s.startsWith(".")) toast(a, "Nombre no válido");
+            else {
+                dialog.dismiss();
+                action.run(s);
+            }
+        });
+        dialog.show();
+        w.setLayout((int) (a.getResources().getDisplayMetrics().widthPixels - 40 * dp), -2);
+        e.requestFocus();
+    }
+
+    private static TextView choice(Activity a, String text, int color) {
+        TextView t = new TextView(a);
+        t.setText(text);
+        t.setTextSize(16);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTextColor(color);
+        t.setGravity(Gravity.CENTER);
+        return t;
     }
 
     /** Folder browser used to choose where to move things. */

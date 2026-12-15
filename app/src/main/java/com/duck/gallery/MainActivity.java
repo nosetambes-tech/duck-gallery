@@ -4,7 +4,9 @@ import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.Dialog;
+import android.content.ClipData;
 import android.content.Intent;
+import android.media.MediaScannerConnection;
 import android.content.pm.PackageManager;
 import android.graphics.*;
 import android.graphics.drawable.ColorDrawable;
@@ -33,6 +35,7 @@ public class MainActivity extends Activity {
         String label;          // section title
         List<File> files;      // thumbnails or album cards
         boolean cards, header;
+        List<File> group;       // files under a month title
         View view;             // ready-made row
     }
 
@@ -62,6 +65,7 @@ public class MainActivity extends Activity {
     private ListView list;
     private BaseAdapter adapter;
     private LinearLayout bar, compact;
+    private View compactMore, compactCancel;
     private TextView compactTitle;
 
     @Override protected void onCreate(Bundle state) {
@@ -98,7 +102,10 @@ public class MainActivity extends Activity {
         compactTitle = text("", 18, Gravity.START);
         compactTitle.setTypeface(Typeface.DEFAULT_BOLD);
         compact.addView(compactTitle, new LinearLayout.LayoutParams(0, -2, 1));
-        compact.addView(icon(R.drawable.ic_more, this::overflow), dp(52), dp(52));
+        compactMore = icon(R.drawable.ic_more, this::overflow);
+        compact.addView(compactMore, dp(52), dp(52));
+        compactCancel = cancelButton();
+        compact.addView(compactCancel, -2, dp(52));
         compact.setVisibility(View.GONE);
         root.addView(compact, new FrameLayout.LayoutParams(-1, dp(56)));
 
@@ -258,15 +265,84 @@ public class MainActivity extends Activity {
         Set<File> visible = new HashSet<>();
         for (Row r : rows) if (r.files != null) visible.addAll(r.files);
         selected.retainAll(visible);
-        compactTitle.setText(title());
+        refresh();
+    }
+
+    /** Redraws without rebuilding the rows. */
+    private void refresh() {
+        compactTitle.setText(selecting ? count() : title());
+        compactMore.setVisibility(selecting ? View.GONE : View.VISIBLE);
+        compactCancel.setVisibility(selecting ? View.VISIBLE : View.GONE);
         buttons();
         adapter.notifyDataSetChanged();
+    }
+
+    private String count() {
+        return selected.size() == 1 ? "1 seleccionado" : selected.size() + " seleccionados";
+    }
+
+    private View cancelButton() {
+        TextView t = text("Cancelar", 17, Gravity.CENTER);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setPadding(dp(16), dp(10), dp(16), dp(10));
+        t.setOnClickListener(v -> { clearSelection(); build(); });
+        return t;
+    }
+
+    private TextView circle(boolean on) {
+        TextView t = text(on ? "✓" : "", 15, Gravity.CENTER);
+        t.setTextColor(Color.BLACK);
+        GradientDrawable g = new GradientDrawable();
+        g.setShape(GradientDrawable.OVAL);
+        g.setColor(on ? Color.WHITE : 0x33000000);
+        g.setStroke(dp(2), Color.WHITE);
+        t.setBackground(g);
+        return t;
+    }
+
+    /** What "Todo" selects: the files on screen, or the albums when there are only albums. */
+    private List<File> selectable() {
+        List<File> files = new ArrayList<>(), albums = new ArrayList<>();
+        for (Row r : rows) {
+            if (r.files == null) continue;
+            if (!r.cards) files.addAll(r.files);
+            else for (File f : r.files) if (!Library.isProtected(f)) albums.add(f);
+        }
+        return files.isEmpty() ? albums : files;
+    }
+
+    private void selectGroup(List<File> group) {
+        if (selected.containsAll(group)) selected.removeAll(group);
+        else selected.addAll(group);
+        refresh();
+    }
+
+    private View selectionHeader() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.addView(text(count(), 34, Gravity.CENTER), new LinearLayout.LayoutParams(-1, dp(200)));
+        LinearLayout actions = new LinearLayout(this);
+        actions.setGravity(Gravity.CENTER_VERTICAL);
+        actions.setPadding(dp(20), 0, dp(8), 0);
+        List<File> all = selectable();
+        LinearLayout every = new LinearLayout(this);
+        every.setOrientation(LinearLayout.VERTICAL);
+        every.setGravity(Gravity.CENTER_HORIZONTAL);
+        every.addView(circle(!all.isEmpty() && selected.containsAll(all)), dp(26), dp(26));
+        every.addView(text("Todo", 13, Gravity.CENTER));
+        every.setOnClickListener(v -> selectGroup(all));
+        actions.addView(every);
+        actions.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
+        actions.addView(cancelButton());
+        box.addView(actions, new LinearLayout.LayoutParams(-1, dp(64)));
+        return box;
     }
 
     private void buildTimeline() {
         SimpleDateFormat month = new SimpleDateFormat("MMMM yyyy", new Locale("es", "CO"));
         List<File> group = new ArrayList<>();
         String current = null;
+        Row monthRow = null;
         for (File f : library.media) {
             if (!matches(f)) continue;
             String m = month.format(new Date(library.dates.get(f)));
@@ -274,9 +350,13 @@ public class MainActivity extends Activity {
                 addRows(group, columns(), false);
                 group.clear();
                 current = m;
-                rows.add(label(m.substring(0, 1).toUpperCase() + m.substring(1)));
+                Row title = label(m.substring(0, 1).toUpperCase() + m.substring(1));
+                title.group = new ArrayList<>();
+                rows.add(title);
+                monthRow = title;
             }
             group.add(f);
+            monthRow.group.add(f);
         }
         addRows(group, columns(), false);
         if (current == null) rows.add(label(loaded ? "No hay archivos" : "Cargando…"));
@@ -431,9 +511,9 @@ public class MainActivity extends Activity {
         List<Runnable> runs = new ArrayList<>();
         int chosen = -1;
         boolean albumsTab = dir == null && screen == NONE && tab == ALBUMS;
-        if (!albumsTab && screen != SETTINGS) {
+        if (screen != SETTINGS) {
             names.add("Seleccionar");
-            runs.add(() -> { selecting = true; buttons(); });
+            runs.add(() -> { selecting = true; refresh(); });
         }
         if (dir != null) {
             names.add("Nuevo subálbum");
@@ -571,7 +651,9 @@ public class MainActivity extends Activity {
 
     private void newAlbum() {
         File parent = dir != null ? dir : Util.ALBUMS;
-        Util.ask(this, dir != null ? "Nuevo subálbum en «" + name(dir) + "»" : "Nuevo álbum", "", s -> {
+        Util.ask(this, dir != null ? "Nuevo subálbum" : "Nuevo álbum",
+                "En «" + name(parent) + "» · Interno",
+                dir != null ? "Nombre del subálbum" : "Nombre del álbum", "Crear", "", s -> {
             File n = new File(parent, s);
             if (n.exists() || !n.mkdirs()) Util.toast(this, "No se pudo crear (¿ya existe?)");
             build();
@@ -587,65 +669,104 @@ public class MainActivity extends Activity {
 
     private void buttons() {
         bar.removeAllViews();
-        boolean choosing = selecting || !selected.isEmpty();
-        bar.setVisibility(choosing || (dir == null && screen == NONE) ? View.VISIBLE : View.GONE);
-        if (!choosing) {
+        bar.setVisibility(selecting || (dir == null && screen == NONE) ? View.VISIBLE : View.GONE);
+        if (!selecting) {
             tabButton("Fotos", R.drawable.ic_photos, tab == PHOTOS, () -> showTab(PHOTOS));
             tabButton("Álbumes", R.drawable.ic_albums, tab == ALBUMS, () -> showTab(ALBUMS));
             tabButton("Menú", R.drawable.ic_menu, false, this::menuSheet);
             return;
         }
-        int n = selected.size();
         if (screen == TRASH && dir == null) {
-            action("Restaurar (" + n + ")", () -> {
+            action("Restaurar", R.drawable.ic_restore, () -> {
                 Store.restore(this, selected);
                 clearSelection();
                 reload();
             });
-            action("Eliminar", () -> Util.confirm(this, "¿Eliminar para siempre? No se puede recuperar.", () -> {
-                Store.destroy(selected);
-                clearSelection();
-                build();
-            }));
-        } else {
-            action("Mover (" + n + ")", () -> {
-                if (selected.isEmpty()) return;
-                Util.pickFolder(this, Util.ROOT, dest -> {
-                    int failed = 0;
-                    for (File f : selected) if (!Util.move(this, f, dest)) failed++;
-                    if (failed > 0) Util.toast(this, "No se pudieron mover: " + failed);
-                    clearSelection();
-                    reload();
-                });
-            });
-            boolean folders = false;
-            for (File f : selected) if (f.isDirectory()) folders = true;
-            if (folders) action("Ocultar", () -> {
-                List<File> dirs = new ArrayList<>(selected);
-                dirs.removeIf(f -> !f.isDirectory());
-                Store.setHidden(dirs, true);
-                clearSelection();
-                reload();
-            });
-            else action("♥ Favorito", () -> {
-                boolean remove = Store.favorites().containsAll(paths(selected));
-                Store.setFavorite(selected, !remove);
-                Util.toast(this, remove ? "Quitado de favoritos" : "Añadido a favoritos");
-                clearSelection();
-                build();
-            });
-            if (n == 1) action("Renombrar", this::rename);
-            action("Borrar", () -> {
-                if (selected.isEmpty()) return;
+            action("Eliminar", R.drawable.ic_trash, () ->
+                    Util.confirm(this, "¿Eliminar para siempre? No se puede recuperar.", () -> {
+                        Store.destroy(selected);
+                        clearSelection();
+                        build();
+                    }));
+            return;
+        }
+        boolean folders = false;
+        for (File f : selected) if (f.isDirectory()) folders = true;
+        if (!folders) action("Enviar", R.drawable.ic_send, this::share);
+        action("Mover", R.drawable.ic_move, () -> Util.pickFolder(this, Util.ROOT, dest -> {
+            int failed = 0;
+            for (File f : selected) if (!Util.move(this, f, dest)) failed++;
+            if (failed > 0) Util.toast(this, "No se pudieron mover: " + failed);
+            clearSelection();
+            reload();
+        }));
+        action("Borrar", R.drawable.ic_trash, () ->
                 Util.confirm(this, "¿Enviar a la papelera lo seleccionado?", () -> {
                     int failed = Util.delete(this, selected);
                     if (failed > 0) Util.toast(this, "No se pudieron borrar: " + failed);
                     clearSelection();
                     reload();
-                });
+                }));
+        action("Más", R.drawable.ic_more, this::moreActions);
+    }
+
+    private void moreActions() {
+        List<String> names = new ArrayList<>();
+        List<Runnable> runs = new ArrayList<>();
+        List<File> dirs = new ArrayList<>(selected);
+        dirs.removeIf(f -> !f.isDirectory());
+        if (!dirs.isEmpty()) {
+            names.add("Ocultar álbum");
+            runs.add(() -> {
+                Store.setHidden(dirs, true);
+                clearSelection();
+                reload();
+            });
+        } else {
+            boolean remove = Store.favorites().containsAll(paths(selected));
+            names.add(remove ? "Quitar de favoritos" : "Añadir a favoritos");
+            runs.add(() -> {
+                Store.setFavorite(selected, !remove);
+                clearSelection();
+                build();
             });
         }
-        action("✕", () -> { clearSelection(); build(); });
+        if (selected.size() == 1) {
+            names.add("Renombrar");
+            runs.add(this::rename);
+        }
+        new AlertDialog.Builder(this)
+                .setItems(names.toArray(new String[0]), (d, i) -> runs.get(i).run()).show();
+    }
+
+    /** The media scanner hands back the content address other apps are allowed to read. */
+    private void share() {
+        List<String> files = paths(selected);
+        List<Uri> uris = new ArrayList<>();
+        final int[] pending = {files.size()};
+        boolean video = false, photo = false;
+        for (File f : selected) if (Util.isVideo(f)) video = true; else photo = true;
+        String type = video && photo ? "*/*" : video ? "video/*" : "image/*";
+        MediaScannerConnection.scanFile(getApplicationContext(), files.toArray(new String[0]), null,
+                (path, uri) -> runOnUiThread(() -> {
+                    if (uri != null) uris.add(uri);
+                    if (--pending[0] > 0 || isDestroyed()) return;
+                    if (uris.isEmpty()) {
+                        Util.toast(this, "No se pudo enviar");
+                        return;
+                    }
+                    Intent send = new Intent(uris.size() == 1 ? Intent.ACTION_SEND : Intent.ACTION_SEND_MULTIPLE);
+                    send.setType(type);
+                    if (uris.size() == 1) send.putExtra(Intent.EXTRA_STREAM, uris.get(0));
+                    else send.putParcelableArrayListExtra(Intent.EXTRA_STREAM, new ArrayList<>(uris));
+                    ClipData clip = ClipData.newRawUri("", uris.get(0));
+                    for (int i = 1; i < uris.size(); i++) clip.addItem(new ClipData.Item(uris.get(i)));
+                    send.setClipData(clip);
+                    send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    startActivity(Intent.createChooser(send, "Enviar"));
+                    clearSelection();
+                    build();
+                }));
     }
 
     private static List<String> paths(Collection<File> files) {
@@ -663,10 +784,10 @@ public class MainActivity extends Activity {
         bar.addView(t, new LinearLayout.LayoutParams(0, -1, 1));
     }
 
-    private void action(String text, Runnable run) {
-        TextView t = text(text, 13, Gravity.CENTER);
-        t.setOnClickListener(v -> run.run());
-        bar.addView(t, new LinearLayout.LayoutParams(0, -1, 1));
+
+    private void action(String name, int icon, Runnable run) {
+        tabButton(name, icon, false, () -> { if (!selected.isEmpty()) run.run(); });
+        bar.getChildAt(bar.getChildCount() - 1).setAlpha(selected.isEmpty() ? 0.4f : 1f);
     }
 
     private void rename() {
@@ -712,14 +833,13 @@ public class MainActivity extends Activity {
             Util.toast(this, "Esta carpeta del sistema no se puede mover ni borrar");
             return;
         }
+        selecting = true;
         if (!selected.remove(f)) selected.add(f);
-        if (selected.isEmpty()) selecting = false;
-        buttons();
-        adapter.notifyDataSetChanged();
+        refresh();
     }
 
     private void tap(File f) {
-        if (selecting || !selected.isEmpty()) toggle(f);
+        if (selecting) toggle(f);
         else if (f.isDirectory()) {
             positions.push(list.onSaveInstanceState());
             dir = f;
@@ -734,7 +854,7 @@ public class MainActivity extends Activity {
     }
 
     private void back() {
-        if (selecting || !selected.isEmpty()) {
+        if (selecting) {
             clearSelection();
             build();
         } else if (dir != null) {
@@ -849,6 +969,7 @@ public class MainActivity extends Activity {
     }
 
     private View headerView() {
+        if (selecting) return selectionHeader();
         if (dir != null) return albumHeader();
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
@@ -923,11 +1044,10 @@ public class MainActivity extends Activity {
                 cell.addView(badge, lp);
             }
         }
-        if (selected.contains(f)) {
-            TextView mark = text("✔", 30, Gravity.CENTER);
-            mark.setTextColor(BLUE);
-            mark.setBackgroundColor(0x99000000);
-            cell.addView(mark, -1, -1);
+        if (selecting && !(card && Library.isProtected(f))) {
+            FrameLayout.LayoutParams corner = new FrameLayout.LayoutParams(dp(26), dp(26), Gravity.TOP | Gravity.START);
+            corner.setMargins(dp(8), dp(8), 0, 0);
+            cell.addView(circle(selected.contains(f)), corner);
         }
         cell.setOnClickListener(v -> tap(f));
         cell.setOnLongClickListener(v -> { toggle(f); return true; });
@@ -949,7 +1069,15 @@ public class MainActivity extends Activity {
                 TextView t = text(r.label, 17, Gravity.START);
                 t.setTypeface(Typeface.DEFAULT_BOLD);
                 t.setPadding(dp(18), dp(18), dp(18), dp(10));
-                return t;
+                if (!selecting || r.group == null) return t;
+                LinearLayout line = new LinearLayout(MainActivity.this);
+                line.setGravity(Gravity.CENTER_VERTICAL);
+                line.setPadding(dp(20), 0, 0, 0);
+                line.addView(circle(selected.containsAll(r.group)), dp(26), dp(26));
+                t.setPadding(dp(14), dp(18), dp(18), dp(10));
+                line.addView(t);
+                line.setOnClickListener(v -> selectGroup(r.group));
+                return line;
             }
             int columns = r.cards ? albumColumns() : columns();
             int gap = dp(r.cards ? 11 : 1);

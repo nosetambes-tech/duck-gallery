@@ -59,39 +59,50 @@ public class ViewerActivity extends Activity {
         bar.removeAllViews();
         if (Util.isVideo(file)) {
             // Videos can't be swiped over the player, so they get arrows.
-            add("‹", () -> step(-1));
-            add("›", () -> step(1));
+            add("Anterior", R.drawable.ic_back, () -> step(-1));
+        }
+        if (Util.isVideo(file)) {
+            add("Siguiente", R.drawable.ic_video, () -> step(1));
         }
         if (Store.inTrash(file)) {
-            add("Restaurar", () -> {
+            add("Restaurar", R.drawable.ic_restore, () -> {
                 Store.restore(this, Collections.singletonList(file));
                 finish();
             });
-            add("Eliminar", () -> Util.confirm(this, "¿Eliminar para siempre?", () -> {
+            add("Eliminar", R.drawable.ic_trash, () -> Util.confirm(this, "¿Eliminar para siempre?", () -> {
                 Store.destroy(Collections.singletonList(file));
                 finish();
             }));
             return;
         }
         boolean favorite = Store.isFavorite(file);
-        add(favorite ? "♥" : "♡", () -> {
+        add("Favorito", favorite ? R.drawable.ic_heart : R.drawable.ic_heart_line, () -> {
             Store.setFavorite(Collections.singletonList(file), !favorite);
             buttons();
         });
-        if (!Util.isVideo(file) && !Util.isGif(file)) add("Editar", () ->
+        if (!Util.isVideo(file) && !Util.isGif(file)) add("Editar", R.drawable.ic_edit, () ->
                 startActivityForResult(new Intent(this, EditorActivity.class).putExtra("path", file.getPath()), 1));
-        add("Mover", () -> Util.pickFolder(this, Util.ROOT, dest -> {
+        add("Mover", R.drawable.ic_move, () -> Util.pickFolder(this, Util.ROOT, dest -> {
             if (Util.move(this, file, dest)) finish();
             else Util.toast(this, "No se pudo mover");
         }));
-        add("Borrar", () -> Util.confirm(this, "¿Enviar a la papelera?", () -> {
+        add("Borrar", R.drawable.ic_trash, () -> Util.confirm(this, "¿Enviar a la papelera?", () -> {
             if (Util.delete(this, Collections.singletonList(file)) == 0) finish();
             else Util.toast(this, "No se pudo borrar");
         }));
     }
 
-    private void add(String text, Runnable run) {
-        bar.addView(Util.button(this, text, run), new LinearLayout.LayoutParams(0, -2, 1));
+    private void add(String name, int icon, Runnable run) {
+        TextView t = new TextView(this);
+        t.setText(name);
+        t.setTextSize(12);
+        t.setTextColor(0xFFFFFFFF);
+        t.setGravity(Gravity.CENTER);
+        int pad = (int) (10 * getResources().getDisplayMetrics().density);
+        t.setPadding(0, pad, 0, pad);
+        t.setCompoundDrawablesWithIntrinsicBounds(0, icon, 0, 0);
+        t.setOnClickListener(v -> run.run());
+        bar.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
     }
 
     private void show() {
