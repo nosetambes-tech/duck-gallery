@@ -2,17 +2,20 @@ package com.duck.gallery;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.graphics.Bitmap;
 import android.graphics.ImageDecoder;
 import android.graphics.drawable.AnimatedImageDrawable;
 import android.graphics.drawable.Drawable;
 import android.os.Build;
 import android.os.Bundle;
+import android.util.LruCache;
 import android.view.*;
 import android.widget.*;
 import java.io.File;
 import java.io.IOException;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.*;
 
 public class ViewerActivity extends Activity {
     static List<File> sequence; // photos in the order shown on screen
@@ -20,11 +23,25 @@ public class ViewerActivity extends Activity {
     private ImageView image;
     private VideoView video;
     private LinearLayout bar;
+    private List<File> order;
+    private boolean vault, child;
+
+    // Decoding happens off the main thread, with the neighbours loaded ahead of time.
+    private final LruCache<String, Bitmap> cache =
+            new LruCache<String, Bitmap>((int) (Runtime.getRuntime().maxMemory() / 7)) {
+                @Override protected int sizeOf(String k, Bitmap b) { return b.getByteCount(); }
+            };
+    private final ExecutorService loader = new ThreadPoolExecutor(2, 2, 0, TimeUnit.SECONDS,
+            new LinkedBlockingDeque<Runnable>() {
+                @Override public boolean offer(Runnable r) { return offerFirst(r); }
+            });
 
     @Override protected void onCreate(Bundle state) {
         Look.apply(this);
         super.onCreate(state);
         file = new File(state != null ? state.getString("path") : getIntent().getStringExtra("path"));
+        vault = Vault.inVault(file);
+        if (vault) getWindow().setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setFitsSystemWindows(true);
@@ -56,14 +73,43 @@ public class ViewerActivity extends Activity {
         show();
     }
 
+    @Override protected void onResume() {
+        super.onResume();
+        child = false;
+    }
+
+    @Override protected void onStop() {
+        super.onStop();
+        // Leaving the app while a vault file is open closes it, and the vault with it.
+        if (vault && !child && !isFinishing() && !isChangingConfigurations()) {
+            Vault.relock = true;
+            finish();
+        }
+    }
+
+    @Override protected void onDestroy() {
+        loader.shutdownNow();
+        super.onDestroy();
+    }
+
     private void buttons() {
         bar.removeAllViews();
         if (Util.isVideo(file)) {
             // Videos can't be swiped over the player, so they get arrows.
             add("Anterior", R.drawable.ic_back, () -> step(-1));
-        }
-        if (Util.isVideo(file)) {
             add("Siguiente", R.drawable.ic_video, () -> step(1));
+        }
+        if (vault) {
+            add("Sacar", R.drawable.ic_restore, () -> {
+                Vault.restore(this, Collections.singletonList(file));
+                Util.toast(this, "Devuelto a su álbum");
+                finish();
+            });
+            add("Eliminar", R.drawable.ic_trash, () -> Util.confirm(this, "¿Eliminar para siempre?", () -> {
+                Vault.destroy(Collections.singletonList(file));
+                finish();
+            }));
+            return;
         }
         if (Store.inTrash(file)) {
             add("Restaurar", R.drawable.ic_restore, () -> {
@@ -81,8 +127,10 @@ public class ViewerActivity extends Activity {
             Store.setFavorite(Collections.singletonList(file), !favorite);
             buttons();
         });
-        if (!Util.isVideo(file) && !Util.isGif(file)) add("Editar", R.drawable.ic_edit, () ->
-                startActivityForResult(new Intent(this, EditorActivity.class).putExtra("path", file.getPath()), 1));
+        if (!Util.isVideo(file) && !Util.isGif(file)) add("Editar", R.drawable.ic_edit, () -> {
+            child = true;
+            startActivityForResult(new Intent(this, EditorActivity.class).putExtra("path", file.getPath()), 1);
+        });
         add("Mover", R.drawable.ic_move, () -> MovePicker.show(this, Collections.singletonList(file), dest -> {
             if (Util.move(this, file, dest)) finish();
             else Util.toast(this, "No se pudo mover");
@@ -113,8 +161,41 @@ public class ViewerActivity extends Activity {
         video.setVisibility(isVideo ? View.VISIBLE : View.GONE);
         image.setVisibility(isVideo ? View.GONE : View.VISIBLE);
         if (isVideo) video.setVideoPath(file.getPath());
-        else if (!animate()) image.setImageBitmap(Util.load(file, 2048));
+        else {
+            prefetch();
+            if (!animate()) loadImage();
+        }
         buttons();
+    }
+
+    private void loadImage() {
+        final File f = file;
+        final String key = f.getPath();
+        Bitmap b = cache.get(key);
+        if (b != null) {
+            image.setImageBitmap(b);
+            return;
+        }
+        image.setImageDrawable(null);
+        loader.execute(() -> {
+            Bitmap r = Util.load(f, 2048);
+            if (r == null) return;
+            cache.put(key, r);
+            runOnUiThread(() -> { if (!isDestroyed() && key.equals(file.getPath())) image.setImageBitmap(r); });
+        });
+    }
+
+    /** Loads the next and previous photo so swiping feels instant. */
+    private void prefetch() {
+        for (int by = -1; by <= 1; by += 2) {
+            File n = neighbor(by);
+            if (n == null || Util.isVideo(n) || Util.isGif(n) || cache.get(n.getPath()) != null) continue;
+            loader.execute(() -> {
+                if (cache.get(n.getPath()) != null) return;
+                Bitmap r = Util.load(n, 2048);
+                if (r != null) cache.put(n.getPath(), r);
+            });
+        }
     }
 
     private boolean animate() {
@@ -129,14 +210,23 @@ public class ViewerActivity extends Activity {
         }
     }
 
+    private List<File> order() {
+        if (order == null) order = sequence != null && sequence.contains(file) ? sequence : Util.media(file.getParentFile());
+        return order;
+    }
+
+    private File neighbor(int by) {
+        List<File> all = order();
+        for (int i = all.indexOf(file) + by; i >= 0 && i < all.size(); i += by)
+            if (all.get(i).exists()) return all.get(i);
+        return null;
+    }
+
     private void step(int by) {
-        List<File> all = sequence != null && sequence.contains(file) ? sequence : Util.media(file.getParentFile());
-        for (int i = all.indexOf(file) + by; i >= 0 && i < all.size(); i += by) {
-            if (all.get(i).exists()) {
-                file = all.get(i);
-                show();
-                return;
-            }
+        File n = neighbor(by);
+        if (n != null) {
+            file = n;
+            show();
         }
     }
 
@@ -147,7 +237,10 @@ public class ViewerActivity extends Activity {
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         if (result == RESULT_OK && data != null) {
+            cache.remove(file.getPath()); // the file may have been replaced
             file = new File(data.getStringExtra("path"));
+            cache.remove(file.getPath());
+            order = null;
             show();
         }
     }

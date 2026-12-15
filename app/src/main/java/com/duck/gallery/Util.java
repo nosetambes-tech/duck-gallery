@@ -38,10 +38,17 @@ final class Util {
     static boolean isGif(File f) { return ends(f, ".gif"); }
 
     /** A photo, GIF or video. */
-    static boolean isMedia(File f) {
-        return f.isFile() && !f.getName().startsWith(".") && (isVideo(f)
-                || ends(f, ".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp", ".heic", ".heif"));
+    static boolean isMedia(File f) { return isMediaName(f.getName()) && f.isFile(); }
+
+    static boolean isMediaName(String name) {
+        String n = name.toLowerCase(Locale.ROOT);
+        if (n.startsWith(".")) return false;
+        for (String e : MEDIA) if (n.endsWith(e)) return true;
+        return false;
     }
+
+    private static final String[] MEDIA = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp", ".heic", ".heif",
+            ".mp4", ".mkv", ".webm", ".3gp", ".mov", ".avi"};
 
     static List<File> folders(File dir) {
         List<File> out = new ArrayList<>();
@@ -55,8 +62,12 @@ final class Util {
     static List<File> media(File dir) {
         List<File> out = new ArrayList<>();
         File[] all = dir.listFiles();
-        if (all != null) for (File f : all) if (isMedia(f)) out.add(f);
-        out.sort((a, b) -> Long.compare(b.lastModified(), a.lastModified()));
+        if (all == null) return out;
+        for (File f : all) if (isMedia(f)) out.add(f);
+        // One stat per file instead of two per comparison.
+        Map<File, Long> time = new HashMap<>();
+        for (File f : out) time.put(f, f.lastModified());
+        out.sort((a, b) -> Long.compare(time.get(b), time.get(a)));
         return out;
     }
 
@@ -71,6 +82,7 @@ final class Util {
     }
 
     static void scan(Context c, File... files) {
+        Library.stale = true;
         String[] paths = new String[files.length];
         for (int i = 0; i < files.length; i++) paths[i] = files[i].getAbsolutePath();
         MediaScannerConnection.scanFile(c.getApplicationContext(), paths, null, null);
@@ -127,6 +139,30 @@ final class Util {
         o.inJustDecodeBounds = false;
         Bitmap b = BitmapFactory.decodeFile(f.getPath(), o);
         if (b == null) return null;
+        return orient(b, f);
+    }
+
+    /** Small picture for grids: at least `side` pixels, 16-bit color for JPEG (half the memory). */
+    @SuppressWarnings("deprecation")
+    static Bitmap thumb(File f, int side) {
+        if (isVideo(f)) return ThumbnailUtils.createVideoThumbnail(f.getPath(),
+                MediaStore.Images.Thumbnails.MINI_KIND);
+        BitmapFactory.Options o = new BitmapFactory.Options();
+        o.inJustDecodeBounds = true;
+        BitmapFactory.decodeFile(f.getPath(), o);
+        int big = Math.max(o.outWidth, o.outHeight), sample = 1;
+        while (big / (sample * 2) >= side) sample *= 2;
+        o.inJustDecodeBounds = false;
+        o.inSampleSize = sample;
+        String n = f.getName().toLowerCase(Locale.ROOT);
+        boolean jpeg = n.endsWith(".jpg") || n.endsWith(".jpeg");
+        if (jpeg) o.inPreferredConfig = Bitmap.Config.RGB_565;
+        Bitmap b = BitmapFactory.decodeFile(f.getPath(), o);
+        if (b == null) return null;
+        return jpeg || n.endsWith(".heic") ? orient(b, f) : b;
+    }
+
+    private static Bitmap orient(Bitmap b, File f) {
         Matrix m = new Matrix();
         try {
             switch (new ExifInterface(f.getPath()).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1)) {

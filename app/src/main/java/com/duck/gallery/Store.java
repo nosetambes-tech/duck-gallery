@@ -16,7 +16,7 @@ final class Store {
     private static final File HIDDEN = new File(HOME, "hidden.properties");
     private static final File ORIGINS = new File(HOME, "trash.properties");
 
-    private static Properties read(File f) {
+    static Properties read(File f) {
         Properties p = new Properties();
         try (Reader r = new InputStreamReader(new FileInputStream(f), StandardCharsets.UTF_8)) {
             p.load(r);
@@ -24,7 +24,7 @@ final class Store {
         return p;
     }
 
-    private static void write(File f, Properties p) {
+    static void write(File f, Properties p) {
         TRASH.mkdirs();
         try (Writer w = new OutputStreamWriter(new FileOutputStream(f), StandardCharsets.UTF_8)) {
             new File(HOME, ".nomedia").createNewFile();

@@ -1,10 +1,13 @@
 package com.duck.gallery;
 
 import android.os.Environment;
-import java.io.File;
+import java.io.*;
 import java.util.*;
 
-/** One pass over the phone's storage: every photo and video, plus count and cover per folder. */
+/**
+ * Every photo and video on the phone, plus count and cover per folder.
+ * The raw list is kept (in memory and on disk) so the app opens instantly and rescans in the background.
+ */
 final class Library {
     static final class Info {
         int direct, total;
@@ -12,48 +15,115 @@ final class Library {
         File cover;
     }
 
+    static final class Item {
+        final File file;
+        final long date;
+        Item(File file, long date) { this.file = file; this.date = date; }
+    }
+
+    static volatile Library cached;
+    static volatile boolean stale = true; // something changed on disk since the last scan
+    static volatile long at;
+
+    final List<Item> raw;
     final List<File> media = new ArrayList<>();
     final Map<File, Long> dates = new HashMap<>();
     private final Map<File, Info> folders = new HashMap<>();
     private Set<String> hidden = new HashSet<>();
 
+    Library() { this(new ArrayList<>()); }
+    private Library(List<Item> raw) { this.raw = raw; }
+
+    private static final Comparator<Item> NEWEST = (a, b) -> Long.compare(b.date, a.date);
+
     static Library scan() {
-        Library l = new Library();
-        l.hidden = Store.hidden();
-        l.walk(Util.ROOT, 0, false);
-        l.media.sort((a, b) -> Long.compare(l.dates.get(b), l.dates.get(a)));
+        stale = false;
+        List<Item> items = new ArrayList<>();
+        walk(Util.ROOT, 0, items);
+        items.sort(NEWEST);
+        Library l = of(items);
+        at = System.currentTimeMillis();
         return l;
     }
 
-    private Info walk(File dir, int depth, boolean concealed) {
-        Info info = new Info();
+    private static void walk(File dir, int depth, List<Item> out) {
         File[] all = dir.listFiles();
-        if (all == null || depth > 12) return info;
-        boolean noMedia = new File(dir, ".nomedia").exists();
-        concealed = concealed || hidden.contains(dir.getPath());
+        if (all == null || depth > 12) return;
+        for (File f : all) if (f.getName().equals(".nomedia")) return;
         for (File f : all) {
             String n = f.getName();
             if (n.startsWith(".")) continue;
-            if (f.isDirectory()) {
+            if (Util.isMediaName(n)) out.add(new Item(f, f.lastModified()));
+            else if (f.isDirectory()) {
                 String p = f.getPath();
                 if (p.endsWith("/Android/data") || p.endsWith("/Android/obb")) continue;
-                Info sub = walk(f, depth + 1, concealed);
-                if (hidden.contains(p)) continue;
-                info.total += sub.total;
-                if (sub.newest > info.newest) { info.newest = sub.newest; info.cover = sub.cover; }
-            } else if (!noMedia && Util.isMedia(f)) {
-                long when = f.lastModified();
-                if (!concealed) {
-                    media.add(f);
-                    dates.put(f, when);
-                }
-                info.direct++;
-                info.total++;
-                if (when >= info.newest) { info.newest = when; info.cover = f; }
+                walk(f, depth + 1, out);
             }
         }
-        folders.put(dir, info);
-        return info;
+    }
+
+    /** Builds the folder counts from a list already sorted newest first. Hidden albums are left out. */
+    static Library of(List<Item> raw) {
+        Library l = new Library(raw);
+        l.hidden = Store.hidden();
+        for (Item it : raw) {
+            File parent = it.file.getParentFile();
+            if (parent == null) continue;
+            if (!l.hidden.isEmpty()) {
+                boolean concealed = false;
+                for (File p = parent; p != null && !p.equals(Util.ROOT); p = p.getParentFile())
+                    if (l.hidden.contains(p.getPath())) { concealed = true; break; }
+                if (concealed) continue;
+            }
+            l.media.add(it.file);
+            l.dates.put(it.file, it.date);
+            boolean first = true;
+            for (File p = parent; p != null; p = p.getParentFile()) {
+                Info i = l.folders.get(p);
+                if (i == null) { i = new Info(); l.folders.put(p, i); }
+                if (first) i.direct++;
+                first = false;
+                i.total++;
+                if (it.date >= i.newest) { i.newest = it.date; i.cover = it.file; }
+                if (p.equals(Util.ROOT)) break;
+            }
+        }
+        return l;
+    }
+
+    static Library load(File f) {
+        List<Item> items = new ArrayList<>();
+        try (BufferedReader r = new BufferedReader(new FileReader(f), 1 << 16)) {
+            for (String line; (line = r.readLine()) != null; ) {
+                int tab = line.indexOf('\t');
+                if (tab < 1) continue;
+                try {
+                    items.add(new Item(new File(line.substring(tab + 1)), Long.parseLong(line.substring(0, tab))));
+                } catch (NumberFormatException ignored) { }
+            }
+        } catch (IOException e) {
+            return null;
+        }
+        if (items.isEmpty()) return null;
+        items.sort(NEWEST);
+        return of(items);
+    }
+
+    static void save(Library l, File f) {
+        File tmp = new File(f.getPath() + ".tmp");
+        try (BufferedWriter w = new BufferedWriter(new FileWriter(tmp), 1 << 16)) {
+            for (Item it : l.raw) {
+                String p = it.file.getPath();
+                if (p.indexOf('\n') >= 0) continue;
+                w.write(Long.toString(it.date));
+                w.write('\t');
+                w.write(p);
+                w.write('\n');
+            }
+        } catch (IOException e) {
+            return;
+        }
+        tmp.renameTo(f);
     }
 
     Info info(File dir) {

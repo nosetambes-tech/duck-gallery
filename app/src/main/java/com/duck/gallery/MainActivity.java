@@ -31,7 +31,7 @@ public class MainActivity extends Activity {
     private static final int NONE = 0, VIDEOS = 1, FAVORITES = 2, RECENT = 3, TRASH = 4,
             SETTINGS = 5, DUPLICATES = 6;
     private static final int ALL = 0, IMAGES = 1, ONLY_VIDEOS = 2, GIFS = 3;
-    private static final int BLUE = 0xFF4A9BFF;
+    private static final int BLUE = 0xFF4A9BFF, NOTES = 99;
 
     private static final class Row {
         String label;          // section title
@@ -44,8 +44,8 @@ public class MainActivity extends Activity {
     private int tab = PHOTOS, screen = NONE, filter = ALL;
     private File dir; // open album, or null
     private String query = "";
-    private Library library = new Library();
-    private boolean loaded;
+    private Library library = Library.cached != null ? Library.cached : new Library();
+    private boolean loaded = Library.cached != null;
     private int scans;
     private List<List<File>> duplicates; // null while searching
     private final List<Row> rows = new ArrayList<>();
@@ -53,16 +53,8 @@ public class MainActivity extends Activity {
     private boolean selecting;
     private final Deque<Parcelable> positions = new ArrayDeque<>();
 
-    // Newest request first, so the thumbnails on screen load before the ones already scrolled past.
-    private final ExecutorService pool = new ThreadPoolExecutor(3, 3, 0, TimeUnit.SECONDS,
-            new LinkedBlockingDeque<Runnable>() {
-                @Override public boolean offer(Runnable r) { return offerFirst(r); }
-            });
     private final ExecutorService scanner = Executors.newSingleThreadExecutor();
-    private final LruCache<String, Bitmap> cache =
-            new LruCache<String, Bitmap>((int) (Runtime.getRuntime().maxMemory() / 5)) {
-                @Override protected int sizeOf(String k, Bitmap b) { return b.getByteCount(); }
-            };
+    private final Map<File, Object[]> covers = new HashMap<>(); // album card: cover and count
 
     private ListView list;
     private BaseAdapter adapter;
@@ -166,7 +158,15 @@ public class MainActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
-        if (allowed()) reload(); else askPermission();
+        if (!allowed()) { askPermission(); return; }
+        if (!loaded && Library.cached != null) { library = Library.cached; loaded = true; }
+        boolean old = !loaded || Library.stale || System.currentTimeMillis() - Library.at > 10 * 60_000L;
+        if (old) reload(); else build();
+    }
+
+    @Override public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (level >= TRIM_MEMORY_BACKGROUND) Thumbs.clear();
     }
 
     private boolean allowed() {
@@ -195,11 +195,29 @@ public class MainActivity extends Activity {
     private void reload() {
         Util.ALBUMS.mkdirs();
         if (dir != null && !dir.isDirectory()) dir = null;
+        if (loaded) { // hidden albums and favorites take effect at once
+            library = Library.of(library.raw);
+            Library.cached = library;
+        }
         build();
         if (screen == DUPLICATES) return;
         final int mine = ++scans;
+        final File saved = new File(getCacheDir(), "library.txt");
         scanner.execute(() -> {
+            if (!loaded && Library.cached == null) {
+                // First start: show what was found last time while the new scan runs.
+                Library disk = Library.load(saved);
+                if (disk != null) runOnUiThread(() -> {
+                    if (isDestroyed() || loaded) return;
+                    library = disk;
+                    Library.cached = disk;
+                    loaded = true;
+                    build();
+                });
+            }
             Library l = Library.scan();
+            Library.cached = l;
+            Library.save(l, saved);
             runOnUiThread(() -> {
                 if (mine != scans || isDestroyed()) return;
                 library = l;
@@ -257,6 +275,7 @@ public class MainActivity extends Activity {
 
     private void build() {
         rows.clear();
+        covers.clear();
         rows.add(header());
         if (dir != null) buildAlbum();
         else if (screen == SETTINGS) buildSettings();
@@ -265,14 +284,17 @@ public class MainActivity extends Activity {
         else if (screen != NONE) buildCollection();
         else if (tab == PHOTOS) buildTimeline();
         else buildAlbums();
-        Set<File> visible = new HashSet<>();
-        for (Row r : rows) if (r.files != null) visible.addAll(r.files);
-        selected.retainAll(visible);
+        if (!selected.isEmpty()) {
+            Set<File> visible = new HashSet<>();
+            for (Row r : rows) if (r.files != null) visible.addAll(r.files);
+            selected.retainAll(visible);
+        }
         refresh();
     }
 
     /** Redraws without rebuilding the rows. */
     private void refresh() {
+        if (!rows.isEmpty() && rows.get(0).header) rows.get(0).view = null; // header is rebuilt once per change
         compactTitle.setText(selecting ? count() : title());
         compactMore.setVisibility(selecting ? View.GONE : View.VISIBLE);
         compactCancel.setVisibility(selecting ? View.VISIBLE : View.GONE);
@@ -295,14 +317,19 @@ public class MainActivity extends Activity {
     private TextView circle(boolean on) { return circle(on, Color.WHITE, Color.BLACK); }
 
     private TextView circle(boolean on, int ring, int check) {
-        TextView t = text(on ? "✓" : "", 15, Gravity.CENTER);
+        TextView t = text("", 15, Gravity.CENTER);
+        styleCircle(t, on, ring, check);
+        return t;
+    }
+
+    private void styleCircle(TextView t, boolean on, int ring, int check) {
+        t.setText(on ? "✓" : "");
         t.setTextColor(check);
         GradientDrawable g = new GradientDrawable();
         g.setShape(GradientDrawable.OVAL);
         g.setColor(on ? ring : 0x22000000);
         g.setStroke(dp(2), ring);
         t.setBackground(g);
-        return t;
     }
 
     /** What "Todo" selects: the files on screen, or the albums when there are only albums. */
@@ -345,26 +372,35 @@ public class MainActivity extends Activity {
 
     private void buildTimeline() {
         SimpleDateFormat month = new SimpleDateFormat("MMMM yyyy", new Locale("es", "CO"));
+        Calendar cal = Calendar.getInstance();
+        long from = 0, to = 0; // the month being filled; photos come newest first
         List<File> group = new ArrayList<>();
-        String current = null;
         Row monthRow = null;
         for (File f : library.media) {
             if (!matches(f)) continue;
-            String m = month.format(new Date(library.dates.get(f)));
-            if (!m.equals(current)) {
+            long when = library.dates.get(f);
+            if (monthRow == null || when < from || when >= to) {
                 addRows(group, columns(), false);
                 group.clear();
-                current = m;
-                Row title = label(m.substring(0, 1).toUpperCase() + m.substring(1));
-                title.group = new ArrayList<>();
-                rows.add(title);
-                monthRow = title;
+                cal.setTimeInMillis(when);
+                cal.set(Calendar.DAY_OF_MONTH, 1);
+                cal.set(Calendar.HOUR_OF_DAY, 0);
+                cal.set(Calendar.MINUTE, 0);
+                cal.set(Calendar.SECOND, 0);
+                cal.set(Calendar.MILLISECOND, 0);
+                from = cal.getTimeInMillis();
+                String m = month.format(cal.getTime());
+                cal.add(Calendar.MONTH, 1);
+                to = cal.getTimeInMillis();
+                monthRow = label(m.substring(0, 1).toUpperCase() + m.substring(1));
+                monthRow.group = new ArrayList<>();
+                rows.add(monthRow);
             }
             group.add(f);
             monthRow.group.add(f);
         }
         addRows(group, columns(), false);
-        if (current == null) rows.add(label(loaded ? "No hay archivos" : "Cargando…"));
+        if (monthRow == null) rows.add(label(loaded ? "No hay archivos" : "Cargando…"));
     }
 
     private void buildAlbums() {
@@ -447,6 +483,10 @@ public class MainActivity extends Activity {
                                 recreate();
                             }).show();
                 })));
+        rows.add(wrap(setting(R.drawable.ic_lock, 0xFF3F51B5, "Bóveda",
+                Vault.has(this) ? "Protegida con " + Vault.methodName(Vault.method(this)) + " · "
+                        + Vault.list().size() + " archivos" : "Protege archivos con un código",
+                () -> startActivity(new Intent(this, VaultActivity.class)))));
         rows.add(wrap(setting(R.drawable.ic_heart, 0xFFEF5A6F, "Favoritos",
                 Store.favorites().size() + " elementos", () -> open(FAVORITES))));
         rows.add(wrap(setting(R.drawable.ic_trash, 0xFFF07427, "Papelera",
@@ -599,6 +639,7 @@ public class MainActivity extends Activity {
                 {"Favoritos", R.drawable.ic_heart, FAVORITES},
                 {"Recientes", R.drawable.ic_recent, RECENT},
                 {"Papelera", R.drawable.ic_trash, TRASH},
+                {"Notas", R.drawable.ic_note, NOTES},
                 {"Ajustes", R.drawable.ic_settings, SETTINGS}};
         for (Object[] e : entries) {
             LinearLayout item = new LinearLayout(this);
@@ -614,7 +655,11 @@ public class MainActivity extends Activity {
             TextView t = text((String) e[0], 13, Gravity.CENTER);
             t.setPadding(0, dp(8), 0, 0);
             item.addView(t);
-            item.setOnClickListener(v -> { sheet.dismiss(); open((Integer) e[2]); });
+            item.setOnClickListener(v -> {
+                sheet.dismiss();
+                if ((Integer) e[2] == NOTES) startActivity(new Intent(this, NotesActivity.class));
+                else open((Integer) e[2]);
+            });
             grid.addView(item, new ViewGroup.LayoutParams((width - dp(16)) / 4, -2));
         }
         sheet.setContentView(grid);
@@ -755,12 +800,29 @@ public class MainActivity extends Activity {
                 build();
             });
         }
+        if (dirs.isEmpty() && screen != TRASH) {
+            names.add("Mover a la bóveda");
+            runs.add(this::toVault);
+        }
         if (selected.size() == 1) {
             names.add("Renombrar");
             runs.add(this::rename);
         }
         new AlertDialog.Builder(this)
                 .setItems(names.toArray(new String[0]), (d, i) -> runs.get(i).run()).show();
+    }
+
+    private void toVault() {
+        if (!Vault.has(this)) {
+            Util.toast(this, "Primero crea tu bóveda en Menú → Ajustes → Bóveda");
+            return;
+        }
+        Util.confirm(this, "¿Mover lo seleccionado a la bóveda? Saldrá de la galería.", () -> {
+            int failed = Vault.add(this, selected);
+            Util.toast(this, failed > 0 ? "No se pudieron mover: " + failed : "Movido a la bóveda");
+            clearSelection();
+            reload();
+        });
     }
 
     /** The media scanner hands back the content address other apps are allowed to read. */
@@ -970,7 +1032,7 @@ public class MainActivity extends Activity {
         cover.setScaleType(ImageView.ScaleType.CENTER_CROP);
         List<File> own = Util.media(dir);
         File first = own.isEmpty() ? library.info(dir).cover : own.get(0);
-        if (first != null && first.exists()) thumbnail(cover, first);
+        if (first != null && first.exists()) thumbnail(cover, first, 640);
         box.addView(cover, -1, -1);
         View shade = new View(this);
         shade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
@@ -1028,83 +1090,125 @@ public class MainActivity extends Activity {
         return box;
     }
 
-    private void thumbnail(ImageView image, File f) {
-        String key = f.getPath() + f.lastModified();
-        image.setTag(key);
-        Bitmap b = cache.get(key);
-        if (b != null) image.setImageBitmap(b);
-        else pool.execute(() -> {
-            Bitmap t = Util.load(f, 400);
-            if (t == null) return;
-            cache.put(key, t);
-            image.post(() -> { if (key.equals(image.getTag())) image.setImageBitmap(t); });
-        });
+    private long stamp(File f) {
+        Long d = library.dates.get(f);
+        return d == null ? 0 : d;
     }
 
-    private View cell(File f, boolean card) {
-        FrameLayout cell = new FrameLayout(this);
-        ImageView image = new ImageView(this);
-        image.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        cell.addView(image, -1, -1);
+    private void thumbnail(ImageView image, File f) { thumbnail(image, f, 320); }
+
+    private void thumbnail(ImageView image, File f, int side) { Thumbs.load(image, f, stamp(f), side); }
+
+    /** Cover and count of an album card, worked out once per screen. */
+    private Object[] cardInfo(File f) {
+        Object[] info = covers.get(f);
+        if (info != null) return info;
+        Library.Info i = library.info(f);
+        File cover = i.cover;
+        int count = i.total;
+        if (Library.isContainer(f)) { // a container counts and shows only its own files
+            List<File> own = Util.media(f);
+            cover = own.isEmpty() ? null : own.get(0);
+            count = own.size();
+        }
+        info = new Object[]{cover, count};
+        covers.put(f, info);
+        return info;
+    }
+
+    private static final class Cell {
+        FrameLayout root;
+        ImageView image;
+        TextView label, badge, mark;
+        File file;
+        boolean card;
+    }
+
+    private Cell newCell(boolean card) {
+        Cell c = new Cell();
+        c.card = card;
+        c.root = new FrameLayout(this);
         if (card) {
-            cell.setBackground(round(Look.card(), 22));
-            cell.setClipToOutline(true);
-            Library.Info info = library.info(f);
-            File cover = info.cover;
-            int count = info.total;
-            // A container counts and shows only its own files.
-            if (Library.isContainer(f)) {
-                List<File> own = Util.media(f);
-                cover = own.isEmpty() ? null : own.get(0);
-                count = own.size();
-            }
-            if (cover != null) thumbnail(image, cover);
-            else {
-                image.setScaleType(ImageView.ScaleType.CENTER);
-                image.setImageResource(R.drawable.ic_folder);
-                image.setColorFilter(Look.text());
-            }
-            TextView t = text(name(f) + "\n" + count, 14, Gravity.CENTER_HORIZONTAL | Gravity.BOTTOM);
-            t.setMaxLines(2);
-            t.setPadding(dp(6), 0, dp(6), dp(10));
-            if (cover != null) { // over a photo: white with shadow
-                t.setTextColor(Color.WHITE);
-                t.setShadowLayer(8, 0, 2, Color.BLACK);
-                t.setBackgroundColor(0x33000000);
-            }
-            cell.addView(t, -1, -1);
+            c.root.setBackground(round(Look.card(), 22));
+            c.root.setClipToOutline(true);
+        } else c.root.setBackgroundColor(Look.card());
+        c.image = new ImageView(this);
+        c.image.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        c.root.addView(c.image, -1, -1);
+        if (card) {
+            c.label = text("", 14, Gravity.CENTER_HORIZONTAL | Gravity.BOTTOM);
+            c.label.setMaxLines(2);
+            c.label.setPadding(dp(6), 0, dp(6), dp(10));
+            c.root.addView(c.label, -1, -1);
         } else {
-            thumbnail(image, f);
-            if (Util.isVideo(f) || Util.isGif(f)) {
-                TextView badge = text(Util.isVideo(f) ? "▶" : "GIF", 12, Gravity.CENTER);
-                badge.setTextColor(Color.WHITE);
-                badge.setBackground(round(0x99000000, 10));
-                badge.setPadding(dp(7), dp(2), dp(7), dp(2));
-                FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END);
-                lp.setMargins(0, 0, dp(4), dp(4));
-                cell.addView(badge, lp);
+            c.badge = text("", 12, Gravity.CENTER);
+            c.badge.setTextColor(Color.WHITE);
+            c.badge.setBackground(round(0x99000000, 10));
+            c.badge.setPadding(dp(7), dp(2), dp(7), dp(2));
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END);
+            lp.setMargins(0, 0, dp(4), dp(4));
+            c.root.addView(c.badge, lp);
+        }
+        c.mark = circle(false);
+        FrameLayout.LayoutParams corner = new FrameLayout.LayoutParams(dp(26), dp(26), Gravity.TOP | Gravity.START);
+        corner.setMargins(dp(8), dp(8), 0, 0);
+        c.root.addView(c.mark, corner);
+        c.root.setOnClickListener(v -> tap(c.file));
+        c.root.setOnLongClickListener(v -> { toggle(c.file); return true; });
+        return c;
+    }
+
+    private void bind(Cell c, File f) {
+        c.file = f;
+        c.image.clearColorFilter();
+        c.image.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        if (c.card) {
+            Object[] info = cardInfo(f);
+            File cover = (File) info[0];
+            if (cover != null) {
+                thumbnail(c.image, cover);
+                c.label.setTextColor(Color.WHITE);
+                c.label.setShadowLayer(8, 0, 2, Color.BLACK);
+                c.label.setBackgroundColor(0x33000000);
+            } else {
+                c.image.setTag(null);
+                c.image.setScaleType(ImageView.ScaleType.CENTER);
+                c.image.setImageResource(R.drawable.ic_folder);
+                c.image.setColorFilter(Look.text());
+                c.label.setTextColor(Look.text());
+                c.label.setShadowLayer(0, 0, 0, 0);
+                c.label.setBackgroundColor(Color.TRANSPARENT);
             }
+            c.label.setText(name(f) + "\n" + info[1]);
+        } else {
+            thumbnail(c.image, f);
+            boolean video = Util.isVideo(f), gif = Util.isGif(f);
+            c.badge.setVisibility(video || gif ? View.VISIBLE : View.GONE);
+            c.badge.setText(video ? "▶" : "GIF");
         }
-        if (selecting && !(card && Library.isProtected(f))) {
-            FrameLayout.LayoutParams corner = new FrameLayout.LayoutParams(dp(26), dp(26), Gravity.TOP | Gravity.START);
-            corner.setMargins(dp(8), dp(8), 0, 0);
-            cell.addView(circle(selected.contains(f)), corner);
-        }
-        cell.setOnClickListener(v -> tap(f));
-        cell.setOnLongClickListener(v -> { toggle(f); return true; });
-        return cell;
+        boolean pick = selecting && !(c.card && Library.isProtected(f));
+        c.mark.setVisibility(pick ? View.VISIBLE : View.GONE);
+        if (pick) styleCircle(c.mark, selected.contains(f), Color.WHITE, Color.BLACK);
     }
 
     private class Rows extends BaseAdapter {
         public int getCount() { return rows.size(); }
         public Object getItem(int i) { return rows.get(i); }
         public long getItemId(int i) { return i; }
-        // Rows are built fresh each time; only the bitmaps are cached.
-        @Override public int getItemViewType(int i) { return IGNORE_ITEM_VIEW_TYPE; }
+
+        // Photo rows and album rows are reused while scrolling; the few other rows are not.
+        @Override public int getViewTypeCount() { return 2; }
+        @Override public int getItemViewType(int i) {
+            Row r = rows.get(i);
+            return r.files == null ? IGNORE_ITEM_VIEW_TYPE : r.cards ? 1 : 0;
+        }
 
         public View getView(int i, View old, ViewGroup parent) {
             Row r = rows.get(i);
-            if (r.header) return headerView();
+            if (r.header) {
+                if (r.view == null) r.view = headerView();
+                return r.view;
+            }
             if (r.view != null) return r.view;
             if (r.label != null) {
                 TextView t = text(r.label, 17, Gravity.START);
@@ -1120,23 +1224,49 @@ public class MainActivity extends Activity {
                 line.setOnClickListener(v -> selectGroup(r.group));
                 return line;
             }
+            return gridLine(r, old, parent);
+        }
+
+        @SuppressWarnings("unchecked")
+        private View gridLine(Row r, View old, ViewGroup parent) {
+            int max = r.cards ? 4 : 6;
+            LinearLayout line;
+            List<Cell> cells;
+            if (old instanceof LinearLayout && old.getTag() instanceof List) {
+                line = (LinearLayout) old;
+                cells = (List<Cell>) old.getTag();
+            } else {
+                line = new LinearLayout(MainActivity.this);
+                cells = new ArrayList<>();
+                for (int k = 0; k < max; k++) {
+                    Cell c = newCell(r.cards);
+                    cells.add(c);
+                    line.addView(c.root);
+                }
+                line.setTag(cells);
+            }
             int columns = r.cards ? albumColumns() : columns();
             int gap = dp(r.cards ? 11 : 1);
             int side = r.cards ? dp(14) - gap / 2 : 0;
             int size = (parent.getWidth() - 2 * side) / columns - gap;
-            LinearLayout line = new LinearLayout(MainActivity.this);
             line.setPadding(side, 0, side, 0);
-            for (File f : r.files) {
+            for (int k = 0; k < max; k++) {
+                Cell c = cells.get(k);
+                if (k >= r.files.size()) {
+                    c.root.setVisibility(View.GONE);
+                    continue;
+                }
+                c.root.setVisibility(View.VISIBLE);
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(size, size);
                 lp.setMargins(gap / 2, gap / 2, gap / 2, gap / 2);
-                line.addView(cell(f, r.cards), lp);
+                c.root.setLayoutParams(lp);
+                bind(c, r.files.get(k));
             }
             return line;
         }
     }
 
     @Override protected void onDestroy() {
-        pool.shutdownNow();
         scanner.shutdownNow();
         super.onDestroy();
     }

@@ -11,6 +11,13 @@
             </intent-filter>
         </activity>
         <activity android:name=".ViewerActivity"/>
-        <activity android:name=".EditorActivity"/>
+        <activity android:name=".EditorActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout"/>
+        <activity android:name=".VaultActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout"
+            android:windowSoftInputMode="adjustResize"/>
+        <activity android:name=".NotesActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout"
+            android:windowSoftInputMode="adjustResize"/>
     </application>
 </manifest>

@@ -114,7 +114,7 @@ final class MovePicker {
     }
 
     private List<Entry> albums() {
-        Library library = Library.scan();
+        Library library = Library.cached != null ? Library.cached : Library.scan();
         List<File> top = library.albums();
         top.sort(Comparator.<File>comparingInt(f ->
                         f.getName().equals("Camera") ? 0 : f.getName().equals("DCIM") ? 1 : 2)
