@@ -212,6 +212,7 @@ public class VaultActivity extends Activity {
         String[] keys = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "⌫", "0", "✓"};
         for (int r = 0; r < 4; r++) {
             LinearLayout row = new LinearLayout(this);
+            row.setGravity(Gravity.CENTER);
             for (int c = 0; c < 3; c++) {
                 String k = keys[r * 3 + c];
                 TextView key = Ui.text(this, k, 24, k.equals("✓") ? Color.WHITE : Look.text(), Gravity.CENTER);
@@ -230,7 +231,7 @@ public class VaultActivity extends Activity {
                 lp.setMargins(dp(8), dp(6), dp(8), dp(6));
                 row.addView(key, lp);
             }
-            box.addView(row);
+            box.addView(row, new LinearLayout.LayoutParams(-1, -2));
         }
         return box;
     }

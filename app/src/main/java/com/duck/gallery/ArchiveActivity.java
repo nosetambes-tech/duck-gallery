@@ -46,8 +46,8 @@ public class ArchiveActivity extends Activity {
         final long[] size = new long[6];
         final int[] count = new int[6];
         final List<Entry> recent = new ArrayList<>();
-        long dlSize, recentSize;
-        int dlCount;
+        long dlSize, recentSize, trashSize;
+        int dlCount, trashCount, appCount;
         PriorityQueue<Entry> big = new PriorityQueue<>(32, (a, b) -> Long.compare(a.size, b.size));
         Scan() { for (int i = 0; i < 6; i++) cat.add(new ArrayList<>()); }
     }
@@ -81,30 +81,43 @@ public class ArchiveActivity extends Activity {
         }
     }
 
-    private static void walk(File dir, int depth, Scan s, long weekAgo, String download, String skipA, String skipB) {
-        File[] all = dir.listFiles();
-        if (all == null) return;
-        for (File f : all) {
-            String name = f.getName();
-            if (name.startsWith(".")) continue;
-            if (f.isDirectory()) {
-                String p = f.getPath();
-                if (depth < 14 && !p.equals(skipA) && !p.equals(skipB)) walk(f, depth + 1, s, weekAgo, download, skipA, skipB);
-                continue;
+    /** One pass over the whole storage; java.nio gives size and date with a single stat per file. */
+    private static void walk(Scan s, long weekAgo, String download, String skipA, String skipB) throws IOException {
+        final java.nio.file.Path root = ROOT.toPath();
+        java.nio.file.Files.walkFileTree(root, java.util.EnumSet.noneOf(java.nio.file.FileVisitOption.class), 14,
+                new java.nio.file.SimpleFileVisitor<java.nio.file.Path>() {
+            @Override public java.nio.file.FileVisitResult preVisitDirectory(java.nio.file.Path d,
+                    java.nio.file.attribute.BasicFileAttributes a) {
+                if (d.equals(root)) return java.nio.file.FileVisitResult.CONTINUE;
+                String p = d.toString();
+                if (d.getFileName().toString().startsWith(".") || p.equals(skipA) || p.equals(skipB))
+                    return java.nio.file.FileVisitResult.SKIP_SUBTREE;
+                return java.nio.file.FileVisitResult.CONTINUE;
             }
-            Entry e = new Entry();
-            e.f = f;
-            e.size = f.length();
-            e.time = f.lastModified();
-            int c = classify(name);
-            s.size[c] += e.size;
-            s.count[c]++;
-            if (c != OTH) s.cat.get(c).add(e);
-            if (f.getPath().startsWith(download)) { s.dlSize += e.size; s.dlCount++; }
-            if (e.time > weekAgo) { s.recent.add(e); s.recentSize += e.size; }
-            if (s.big.size() < 30) s.big.add(e);
-            else if (e.size > s.big.peek().size) { s.big.poll(); s.big.add(e); }
-        }
+
+            @Override public java.nio.file.FileVisitResult visitFile(java.nio.file.Path p,
+                    java.nio.file.attribute.BasicFileAttributes a) {
+                String name = p.getFileName().toString();
+                if (name.startsWith(".") || !a.isRegularFile()) return java.nio.file.FileVisitResult.CONTINUE;
+                Entry e = new Entry();
+                e.f = p.toFile();
+                e.size = a.size();
+                e.time = a.lastModifiedTime().toMillis();
+                int c = classify(name);
+                s.size[c] += e.size;
+                s.count[c]++;
+                if (c != OTH) s.cat.get(c).add(e);
+                if (e.f.getPath().startsWith(download)) { s.dlSize += e.size; s.dlCount++; }
+                if (e.time > weekAgo) { s.recent.add(e); s.recentSize += e.size; }
+                if (s.big.size() < 30) s.big.add(e);
+                else if (e.size > s.big.peek().size) { s.big.poll(); s.big.add(e); }
+                return java.nio.file.FileVisitResult.CONTINUE;
+            }
+
+            @Override public java.nio.file.FileVisitResult visitFileFailed(java.nio.file.Path p, IOException e) {
+                return java.nio.file.FileVisitResult.CONTINUE;
+            }
+        });
     }
 
     // ---- State ----
@@ -167,8 +180,8 @@ public class ArchiveActivity extends Activity {
                     t.setPadding(dp(22), dp(18), dp(22), dp(6));
                     return t;
                 }
-                File f = o instanceof Entry ? ((Entry) o).f : (File) o;
-                return row(old, f);
+                if (o instanceof Entry) return row(old, ((Entry) o).f, ((Entry) o).size, ((Entry) o).time);
+                return row(old, (File) o, -1, -1);
             }
         };
         list.setAdapter(adapter);
@@ -222,11 +235,21 @@ public class ArchiveActivity extends Activity {
             scanning = true;
         }
         new Thread(() -> {
+            Thread.currentThread().setPriority(Thread.MIN_PRIORITY + 1);
             Scan s = new Scan();
             try {
-                walk(ROOT, 0, s, System.currentTimeMillis() - 7L * 86400_000L, new File(ROOT, "Download").getPath() + "/",
+                walk(s, System.currentTimeMillis() - 7L * 86400_000L, new File(ROOT, "Download").getPath() + "/",
                         new File(ROOT, "Android/data").getPath(), new File(ROOT, "Android/obb").getPath());
-            } catch (RuntimeException | OutOfMemoryError ignored) { }
+            } catch (IOException | RuntimeException | OutOfMemoryError ignored) { }
+            Comparator<Entry> newest = (x, y) -> Long.compare(y.time, x.time);
+            for (List<Entry> l : s.cat) l.sort(newest);
+            s.recent.sort(newest);
+            File[] tf = Store.TRASH.listFiles();
+            if (tf != null) for (File f : tf) { s.trashSize += f.length(); s.trashCount++; }
+            try {
+                for (android.content.pm.ApplicationInfo ai : getPackageManager().getInstalledApplications(0))
+                    if ((ai.flags & android.content.pm.ApplicationInfo.FLAG_SYSTEM) == 0) s.appCount++;
+            } catch (RuntimeException ignored) { }
             last = s;
             scanAt = System.currentTimeMillis();
             synchronized (ArchiveActivity.class) { scanning = false; }
@@ -383,14 +406,9 @@ public class ArchiveActivity extends Activity {
             case RECENT: {
                 List<Entry> src = s == null ? null : screen == RECENT ? s.recent : s.cat.get(cat);
                 if (src == null) { emptyText = "Analizando archivos…"; break; }
-                List<Entry> copy = new ArrayList<>();
-                for (Entry e : src) {
-                    if (!e.f.exists()) continue;
-                    if (!q.isEmpty() && !e.f.getName().toLowerCase(Locale.ROOT).contains(q)) continue;
-                    copy.add(e);
-                }
-                copy.sort((a, b) -> Long.compare(b.time, a.time));
-                items.addAll(copy);
+                if (q.isEmpty()) items.addAll(src);
+                else for (Entry e : src)
+                    if (e.f.getName().toLowerCase(Locale.ROOT).contains(q)) items.add(e);
                 emptyText = q.isEmpty() ? "No hay archivos aquí" : "Nada coincide con la búsqueda";
                 break;
             }
@@ -466,10 +484,8 @@ public class ArchiveActivity extends Activity {
         String dl = s == null ? "Calculando…" : size(s.dlSize) + " (" + s.dlCount + ")";
         String pct = total == 0 ? "" : Math.round(100f * used / total) + "% utilizado";
         String recent = s == null ? "Calculando…" : size(s.recentSize) + " (" + s.recent.size() + ")";
-        long trashSize = 0;
-        int trashCount = 0;
-        File[] tf = Store.TRASH.listFiles();
-        if (tf != null) for (File f : tf) { trashSize += f.length(); trashCount++; }
+        long trashSize = s == null ? 0 : s.trashSize;
+        int trashCount = s == null ? 0 : s.trashCount;
 
         View[] tiles = {
                 tile(R.drawable.ic_storage, 0xFF9E9E9E, "Almacenamiento", usedText, () -> go(FOLDER, ROOT, 0)),
@@ -483,9 +499,9 @@ public class ArchiveActivity extends Activity {
                 tile(CAT_ICONS[AUD], CAT_COLORS[AUD], "Audio", detail(AUD), () -> go(CATEGORY, ROOT, AUD)),
                 tile(CAT_ICONS[VID], CAT_COLORS[VID], "Videos", detail(VID), () -> go(CATEGORY, ROOT, VID)),
                 tile(CAT_ICONS[DOC], CAT_COLORS[DOC], "Documentos", detail(DOC), () -> go(CATEGORY, ROOT, DOC)),
-                tile(CAT_ICONS[APP], CAT_COLORS[APP], "Aplicaciones", appsDetail(), () -> go(APPS, ROOT, 0)),
+                tile(CAT_ICONS[APP], CAT_COLORS[APP], "Aplicaciones", s == null ? "Calculando…" : s.appCount + " apps", () -> go(APPS, ROOT, 0)),
                 tile(R.drawable.ic_recent, 0xFF607D8B, "Nuevos archivos", recent, () -> go(RECENT, ROOT, 0)),
-                tile(R.drawable.ic_trash, 0xFF78909C, "Papelera de reciclaje", trashCount == 0 ? "0 B" : size(trashSize) + " (" + trashCount + ")",
+                tile(R.drawable.ic_trash, 0xFF78909C, "Papelera de reciclaje", s == null ? "Calculando…" : trashCount == 0 ? "0 B" : size(trashSize) + " (" + trashCount + ")",
                         () -> go(TRASH, ROOT, 0)),
         };
         for (int i = 0; i < tiles.length; i += 3) {
@@ -680,7 +696,7 @@ public class ArchiveActivity extends Activity {
 
     private int categoryOf(File f) { return f.isDirectory() ? -1 : classify(f.getName()); }
 
-    private View row(View old, File f) {
+    private View row(View old, File f, long fsize, long ftime) {
         Holder h;
         FrameLayout outer;
         if (old != null && old.getTag() instanceof Holder) {
@@ -720,7 +736,7 @@ public class ArchiveActivity extends Activity {
             h.icon.setScaleType(ImageView.ScaleType.CENTER_CROP);
             h.icon.setBackground(Ui.round(this, 0xFF333333, 10));
             h.icon.setClipToOutline(true);
-            Thumbs.load(h.icon, f, f.lastModified(), 160);
+            Thumbs.load(h.icon, f, ftime >= 0 ? ftime : f.lastModified(), 160);
         } else {
             h.icon.setTag(null);
             h.icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
@@ -734,11 +750,9 @@ public class ArchiveActivity extends Activity {
         if (screen == TRASH && name.indexOf('_') > 0) name = name.substring(name.indexOf('_') + 1);
         h.name.setText(name);
         String detail;
-        if (f.isDirectory()) {
-            String[] n = f.list();
-            int count = n == null ? 0 : n.length;
-            detail = count == 1 ? "1 elemento" : count + " elementos";
-        } else detail = size(f.length()) + "  ·  " + DateFormat.format("d MMM yyyy", f.lastModified());
+        if (f.isDirectory()) detail = "Carpeta  ·  " + DateFormat.format("d MMM yyyy", f.lastModified());
+        else detail = size(fsize >= 0 ? fsize : f.length()) + "  ·  "
+                + DateFormat.format("d MMM yyyy", ftime >= 0 ? ftime : f.lastModified());
         h.detail.setText(detail);
         h.check.setText(selecting ? (on ? "✓" : "○") : "");
         h.check.setTextColor(on ? Ui.BLUE : GREY);
@@ -892,7 +906,17 @@ public class ArchiveActivity extends Activity {
         action("Borrar", R.drawable.ic_trash, this::delete);
     }
 
+    /** Drops files that were moved, renamed or deleted from the cached lists, so the screen is right before the rescan ends. */
+    private void forget(Set<File> gone) {
+        Scan s = last;
+        if (s == null || gone.isEmpty()) return;
+        for (List<Entry> l : s.cat) l.removeIf(e -> gone.contains(e.f));
+        s.recent.removeIf(e -> gone.contains(e.f));
+        s.big.removeIf(e -> gone.contains(e.f));
+    }
+
     private void done() {
+        forget(new HashSet<>(picked));
         selecting = false;
         picked.clear();
         invalidate();
