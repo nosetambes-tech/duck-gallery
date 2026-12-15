@@ -81,15 +81,18 @@ public class ViewerActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         child = false;
+        if (vault && Vault.expired()) {
+            Vault.relock = true;
+            finish();
+            return;
+        }
+        Vault.back();
     }
 
     @Override protected void onStop() {
         super.onStop();
         // Leaving the app while a vault file is open closes it, and the vault with it.
-        if (vault && !child && !isFinishing() && !isChangingConfigurations()) {
-            Vault.relock = true;
-            finish();
-        }
+        if (vault && !child && !isFinishing() && !isChangingConfigurations()) Vault.left();
     }
 
     @Override protected void onDestroy() {
@@ -188,7 +191,10 @@ public class ViewerActivity extends Activity {
         image.setImageDrawable(null);
         loader.execute(() -> {
             Bitmap r = Util.load(f, 2048);
-            if (r == null) return;
+            if (r == null) {
+                runOnUiThread(() -> { if (!isDestroyed()) Util.toast(this, "No se pudo abrir esta imagen"); });
+                return;
+            }
             cache.put(key, r);
             runOnUiThread(() -> { if (!isDestroyed() && key.equals(file.getPath())) image.setImageBitmap(r); });
         });

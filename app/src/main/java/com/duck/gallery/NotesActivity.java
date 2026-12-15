@@ -3,9 +3,14 @@ package com.duck.gallery;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.DatePickerDialog;
+import android.app.TimePickerDialog;
 import android.content.ContentValues;
+import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.database.Cursor;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Typeface;
@@ -17,7 +22,10 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.MediaStore;
+import android.provider.OpenableColumns;
+import android.text.Editable;
 import android.text.InputType;
+import android.text.TextWatcher;
 import android.text.format.DateFormat;
 import android.view.*;
 import android.view.inputmethod.EditorInfo;
@@ -28,47 +36,78 @@ import java.nio.charset.StandardCharsets;
 import java.util.*;
 
 /**
- * Notepad: text notes and checklists, with an optional photo and voice recording.
- * A note is <id>.txt or <id>.lst (lines "[ ] item" / "[x] item"), plus <id>.jpg and <id>.m4a when attached.
+ * Notes: text or checklist, with title, notebook, tags, colour, pin, archive, trash, reminder,
+ * photo, voice recording and attached files.
+ * A note is <id>.txt or <id>.lst (lines "[ ] item" / "[x] item") plus <id>.meta, <id>.jpg, <id>.m4a, <id>.files/.
  */
 public class NotesActivity extends Activity {
     static final File DIR = new File(Store.HOME, "notes");
     private static final int GREY = 0xFF999999;
-    private static final int PICK_TEXT = 1, PICK_PHOTO = 2, TAKE_PHOTO = 3, ASK_MIC = 4;
-    private static final String[] SORTS = {"Más recientes", "Más antiguas", "Título (A-Z)"};
-    private static final String[] FILTERS = {"Todas", "Listas", "Con foto", "Con voz"};
+    private static final int PICK_TEXT = 1, PICK_PHOTO = 2, TAKE_PHOTO = 3, ASK_MIC = 4, PICK_FILE = 6;
+    private static final int ALL = 0, ARCHIVE = 1, TRASHED = 2;
+    private static final String[] SORTS = {"Título (ascendente)", "Título (descendente)", "Fecha de creación (ascendente)",
+            "Fecha de creación (descendente)", "Fecha de modificación (ascendente)", "Fecha de modificación (descendente)"};
+    private static final String[] COLOR_NAMES = {"Sin color", "Rojo", "Naranja", "Amarillo", "Verde", "Azul", "Morado", "Rosa", "Gris"};
+    private static final int[] COLORS = {0, 0xFFE57373, 0xFFFFB74D, 0xFFFFF176, 0xFF81C784, 0xFF64B5F6, 0xFFBA68C8, 0xFFF06292, 0xFF90A4AE};
 
     private static final class Note {
-        String id, title, preview;
+        String id, title, preview, book, tags;
         File file, photo, voice;
         long time;
-        boolean list;
+        boolean list, pin, arch, del, hid, alarm;
+        int color, files;
     }
 
     private final Handler handler = new Handler(Looper.getMainLooper());
+    private SharedPreferences prefs;
     private FrameLayout stage;
+    private View drawer;
 
     // list state
-    private String query = "";
-    private int sort, filter;
+    private int view = ALL, sort = 5;
+    private String query = "", bookFilter, tagFilter;
+    private boolean grid, showHidden, selecting;
+    private final Set<String> selected = new LinkedHashSet<>();
 
     // editor state
-    private boolean editing, checklist, savedList, force, startMic, startPhoto;
+    private boolean editing, checklist, savedList, force, metaDirty, startMic, startPhoto;
     private String id, saved = "";
-    private EditText body;
+    private Properties meta = new Properties();
+    private EditText body, titleEt;
     private LinearLayout rows, attach, holder;
     private Uri camera;
     private MediaRecorder rec;
     private long recStart;
     private MediaPlayer player;
+    private final ArrayList<String> hist = new ArrayList<>();
+    private int hpos;
+    private boolean applying;
+    private long lastEdit;
 
     @Override protected void onCreate(Bundle state) {
         Look.apply(this);
         super.onCreate(state);
+        prefs = getSharedPreferences("notes", MODE_PRIVATE);
+        grid = prefs.getBoolean("grid", false);
+        showHidden = prefs.getBoolean("hidden", false);
+        sort = prefs.getInt("sort", 5);
         stage = new FrameLayout(this);
         stage.setFitsSystemWindows(true);
         setContentView(stage);
         showList();
+        openFromIntent(getIntent());
+    }
+
+    @Override protected void onNewIntent(Intent in) {
+        super.onNewIntent(in);
+        openFromIntent(in);
+    }
+
+    private void openFromIntent(Intent in) {
+        String o = in == null ? null : in.getStringExtra("open");
+        if (o == null || !new File(DIR, o + ".txt").exists() && !new File(DIR, o + ".lst").exists()) return;
+        in.removeExtra("open");
+        open(o, false, false, false);
     }
 
     @Override protected void onPause() {
@@ -100,6 +139,37 @@ public class NotesActivity extends Activity {
         }
     }
 
+    private static void deleteTree(File f) {
+        File[] all = f.listFiles();
+        if (all != null) for (File c : all) deleteTree(c);
+        f.delete();
+    }
+
+    private static void eraseNote(Context c, String noteId) {
+        for (String ext : new String[]{".txt", ".lst", ".jpg", ".m4a", ".rec", ".meta"}) new File(DIR, noteId + ext).delete();
+        deleteTree(new File(DIR, noteId + ".files"));
+        NoteAlarm.cancel(c, noteId);
+    }
+
+    // ---- Notebooks and tags ----
+
+    private List<String> names(String file) {
+        List<String> out = new ArrayList<>();
+        for (String s : read(new File(DIR, file)).split("\n")) if (!s.trim().isEmpty()) out.add(s.trim());
+        Collections.sort(out, String::compareToIgnoreCase);
+        return out;
+    }
+
+    private void saveNames(String file, List<String> list) {
+        DIR.mkdirs();
+        try (Writer w = new OutputStreamWriter(new FileOutputStream(new File(DIR, file)), StandardCharsets.UTF_8)) {
+            for (String s : list) w.write(s + "\n");
+        } catch (IOException ignored) { }
+    }
+
+    private List<String> books() { return names("_libretas.cfg"); }
+    private List<String> allTags() { return names("_etiquetas.cfg"); }
+
     // ---- Reading notes ----
 
     private List<Note> notes() {
@@ -112,13 +182,28 @@ public class NotesActivity extends Activity {
             if (!list && !n.endsWith(".txt")) continue;
             Note note = new Note();
             note.id = n.substring(0, n.length() - 4);
+            Properties m = Store.read(new File(DIR, note.id + ".meta"));
             note.file = f;
             note.list = list;
             note.time = f.lastModified();
+            note.pin = m.containsKey("pin");
+            note.arch = m.containsKey("arch");
+            note.del = m.containsKey("del");
+            note.hid = m.containsKey("hid");
+            note.alarm = m.getProperty("alarm", "0").length() > 1 && Long.parseLong(m.getProperty("alarm", "0")) > System.currentTimeMillis();
+            note.book = m.getProperty("book");
+            note.tags = m.getProperty("tags", "");
+            try { note.color = Integer.parseInt(m.getProperty("color", "0")); } catch (NumberFormatException e) { note.color = 0; }
+            if (view == ALL && (note.arch || note.del || (note.hid && !showHidden))) continue;
+            if (view == ARCHIVE && (!note.arch || note.del)) continue;
+            if (view == TRASHED && !note.del) continue;
+            if (bookFilter != null && !bookFilter.equals(note.book)) continue;
+            if (tagFilter != null && !Arrays.asList(note.tags.split(",")).contains(tagFilter)) continue;
             File photo = new File(DIR, note.id + ".jpg"), voice = new File(DIR, note.id + ".m4a");
             note.photo = photo.exists() ? photo : null;
             note.voice = voice.exists() ? voice : null;
-            if (filter == 1 && !list || filter == 2 && note.photo == null || filter == 3 && note.voice == null) continue;
+            String[] att = new File(DIR, note.id + ".files").list();
+            note.files = att == null ? 0 : att.length;
             String text = read(f);
             StringBuilder plain = new StringBuilder();
             if (list) {
@@ -127,68 +212,154 @@ public class NotesActivity extends Activity {
                     plain.append(line.startsWith("[x]") ? "☑ " : "☐ ").append(line.substring(4)).append('\n');
                 }
             } else plain.append(text.trim());
-            String all2 = plain.toString().trim();
-            if (!q.isEmpty() && !all2.toLowerCase(Locale.ROOT).contains(q)) continue;
-            int nl = all2.indexOf('\n');
-            note.title = nl < 0 ? all2 : all2.substring(0, nl).trim();
-            note.preview = nl < 0 ? "" : all2.substring(nl + 1).trim();
+            String bodyText = plain.toString().trim();
+            String title = m.getProperty("title", "").trim();
+            if (!q.isEmpty() && !(title + "\n" + bodyText + "\n" + note.tags).toLowerCase(Locale.ROOT).contains(q)) continue;
+            if (!title.isEmpty()) {
+                note.title = title;
+                note.preview = bodyText;
+            } else {
+                int nl = bodyText.indexOf('\n');
+                note.title = nl < 0 ? bodyText : bodyText.substring(0, nl).trim();
+                note.preview = nl < 0 ? "" : bodyText.substring(nl + 1).trim();
+            }
             if (note.title.isEmpty()) note.title = note.photo != null ? "Nota con foto" : note.voice != null ? "Nota de voz" : "Sin título";
             out.add(note);
         }
-        Comparator<Note> by = sort == 1 ? (a, b) -> Long.compare(a.time, b.time)
-                : sort == 2 ? (a, b) -> a.title.compareToIgnoreCase(b.title)
-                : (a, b) -> Long.compare(b.time, a.time);
-        out.sort(by);
+        Comparator<Note> by;
+        switch (sort) {
+            case 0: by = (a, b) -> a.title.compareToIgnoreCase(b.title); break;
+            case 1: by = (a, b) -> b.title.compareToIgnoreCase(a.title); break;
+            case 2: by = (a, b) -> a.id.compareTo(b.id); break;
+            case 3: by = (a, b) -> b.id.compareTo(a.id); break;
+            case 4: by = (a, b) -> Long.compare(a.time, b.time); break;
+            default: by = (a, b) -> Long.compare(b.time, a.time);
+        }
+        final Comparator<Note> order = by;
+        out.sort((a, b) -> a.pin != b.pin ? (a.pin ? -1 : 1) : order.compare(a, b));
         return out;
     }
 
     // ---- List ----
 
+    private String listTitle() {
+        if (bookFilter != null) return bookFilter;
+        if (tagFilter != null) return "#" + tagFilter;
+        return view == ARCHIVE ? "Archivo" : view == TRASHED ? "Eliminadas" : "Notas";
+    }
+
     private void showList() {
         editing = false;
         id = null;
+        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         stage.removeAllViews();
+        drawer = null;
         List<Note> notes = notes();
+        selected.retainAll(ids(notes));
+        if (selected.isEmpty()) selecting = false;
 
-        LinearLayout header = new LinearLayout(this);
-        header.setOrientation(LinearLayout.VERTICAL);
-        header.addView(Ui.text(this, "Notas", 34, Look.text(), Gravity.CENTER), new LinearLayout.LayoutParams(-1, dp(150)));
-        LinearLayout actions = new LinearLayout(this);
-        actions.setGravity(Gravity.CENTER_VERTICAL);
-        actions.setPadding(dp(8), 0, dp(8), 0);
-        actions.addView(Ui.icon(this, R.drawable.ic_back, this::finish), dp(52), dp(52));
-        actions.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
-        actions.addView(Ui.icon(this, R.drawable.ic_search, () ->
-                Util.ask(this, "Buscar en las notas", query, s -> { query = s; showList(); })), dp(52), dp(52));
-        actions.addView(Ui.icon(this, R.drawable.ic_sort, this::sortDialog), dp(52), dp(52));
-        actions.addView(Ui.icon(this, R.drawable.ic_more, this::filterDialog), dp(52), dp(52));
-        header.addView(actions, new LinearLayout.LayoutParams(-1, dp(56)));
-        if (!query.isEmpty() || filter != 0) {
-            TextView clear = Ui.text(this, "✕  Quitar filtros" + (query.isEmpty() ? "" : " · «" + query + "»")
-                    + (filter == 0 ? "" : " · " + FILTERS[filter]), 14, Ui.BLUE, Gravity.CENTER);
-            clear.setPadding(0, dp(10), 0, dp(10));
-            clear.setOnClickListener(v -> { query = ""; filter = 0; showList(); });
-            header.addView(clear);
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout top = new LinearLayout(this);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        top.setPadding(dp(8), dp(4), dp(8), dp(4));
+        if (selecting) {
+            top.addView(Ui.icon(this, R.drawable.ic_close, () -> { selecting = false; selected.clear(); showList(); }), dp(52), dp(52));
+            TextView t = Ui.text(this, selected.size() + (selected.size() == 1 ? " seleccionada" : " seleccionadas"), 20, Look.text(), Gravity.START);
+            t.setTypeface(Typeface.DEFAULT_BOLD);
+            top.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
+            top.addView(Ui.icon(this, R.drawable.ic_check, () -> {
+                for (Note n : notes) selected.add(n.id);
+                showList();
+            }), dp(52), dp(52));
+        } else {
+            top.addView(Ui.icon(this, R.drawable.ic_menu, this::openDrawer), dp(52), dp(52));
+            TextView t = Ui.text(this, listTitle(), 21, Look.text(), Gravity.START);
+            t.setTypeface(Typeface.DEFAULT_BOLD);
+            t.setMaxLines(1);
+            t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            t.setPadding(dp(8), 0, 0, 0);
+            top.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
+            top.addView(Ui.icon(this, R.drawable.ic_search, () ->
+                    Util.ask(this, "Buscar en las notas", query, s -> { query = s; showList(); })), dp(52), dp(52));
+            top.addView(Ui.icon(this, R.drawable.ic_sort, this::sortDialog), dp(52), dp(52));
+            top.addView(Ui.icon(this, R.drawable.ic_more, () -> overflow(notes)), dp(52), dp(52));
+        }
+        col.addView(top, new LinearLayout.LayoutParams(-1, dp(60)));
+        if (!query.isEmpty() && !selecting) {
+            TextView clear = Ui.text(this, "✕  Quitar búsqueda: «" + query + "»", 14, Ui.BLUE, Gravity.CENTER);
+            clear.setPadding(0, dp(8), 0, dp(8));
+            clear.setOnClickListener(v -> { query = ""; showList(); });
+            col.addView(clear);
         }
 
+        int per = grid ? 2 : 1;
         ListView list = new ListView(this);
         list.setDivider(null);
         list.setSelector(android.R.color.transparent);
         list.setClipToPadding(false);
-        list.setPadding(0, 0, 0, dp(110));
-        list.addHeaderView(header, null, false);
+        list.setPadding(0, dp(4), 0, dp(110));
         list.setAdapter(new BaseAdapter() {
-            public int getCount() { return notes.size(); }
-            public Object getItem(int i) { return notes.get(i); }
+            public int getCount() { return (notes.size() + per - 1) / per; }
+            public Object getItem(int i) { return i; }
             public long getItemId(int i) { return i; }
-            public View getView(int i, View old, ViewGroup parent) { return card(notes.get(i)); }
+            public View getView(int i, View old, ViewGroup parent) {
+                if (per == 1) return card(notes.get(i), false);
+                LinearLayout row = new LinearLayout(NotesActivity.this);
+                row.setPadding(dp(6), 0, dp(6), 0);
+                for (int j = 0; j < 2; j++) {
+                    int k = i * 2 + j;
+                    View v = k < notes.size() ? card(notes.get(k), true) : new View(NotesActivity.this);
+                    row.addView(v, new LinearLayout.LayoutParams(0, -1, 1));
+                }
+                return row;
+            }
         });
-        stage.addView(list, -1, -1);
+        col.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
+        stage.addView(col, -1, -1);
 
         if (notes.isEmpty()) {
-            boolean filtered = !query.isEmpty() || filter != 0;
-            TextView t = Ui.text(this, filtered ? "Ninguna nota coincide" : "Tus notas se mostrarán aquí", 16, GREY, Gravity.CENTER);
-            stage.addView(t, new FrameLayout.LayoutParams(-1, -1));
+            LinearLayout none = new LinearLayout(this);
+            none.setOrientation(LinearLayout.VERTICAL);
+            none.setGravity(Gravity.CENTER);
+            ImageView ic = new ImageView(this);
+            ic.setImageResource(R.drawable.ic_note);
+            ic.setColorFilter(0xFF8FC8FF);
+            none.addView(ic, dp(80), dp(80));
+            String msg = view == TRASHED ? "No hay notas eliminadas" : view == ARCHIVE ? "No hay notas archivadas"
+                    : !query.isEmpty() ? "Ninguna nota coincide" : "Tus notas se mostrarán aquí";
+            TextView t = Ui.text(this, msg, 16, GREY, Gravity.CENTER);
+            t.setPadding(0, dp(16), 0, dp(60));
+            none.addView(t);
+            stage.addView(none, new FrameLayout.LayoutParams(-1, -1));
+        }
+
+        if (selecting) {
+            LinearLayout bar = new LinearLayout(this);
+            bar.setGravity(Gravity.CENTER);
+            bar.setBackground(Ui.round(this, Look.bar(), 32));
+            if (view == TRASHED) {
+                barButton(bar, "Restaurar", () -> bulk(m -> m.remove("del")));
+                barButton(bar, "Eliminar", () -> Util.confirm(this, "¿Eliminar para siempre las notas seleccionadas?", () -> {
+                    for (String s : selected) eraseNote(this, s);
+                    selecting = false;
+                    selected.clear();
+                    showList();
+                }));
+            } else {
+                barButton(bar, "📌 Fijar", () -> bulk(m -> { if (m.containsKey("pin")) m.remove("pin"); else m.setProperty("pin", "1"); }));
+                barButton(bar, view == ARCHIVE ? "Desarchivar" : "Archivar", () -> bulk(m -> {
+                    if (m.containsKey("arch")) m.remove("arch"); else m.setProperty("arch", "1");
+                }));
+                barButton(bar, "Eliminar", () -> bulk(m -> {
+                    m.setProperty("del", "1");
+                    m.remove("pin");
+                }));
+            }
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-1, dp(58), Gravity.BOTTOM);
+            lp.setMargins(dp(14), 0, dp(14), dp(14));
+            stage.addView(bar, lp);
+            return;
         }
 
         // bottom: four quick actions and the round "+"
@@ -197,14 +368,13 @@ public class NotesActivity extends Activity {
         LinearLayout bar = new LinearLayout(this);
         bar.setGravity(Gravity.CENTER);
         bar.setBackground(Ui.round(this, Look.bar(), 32));
-        bar.addView(Ui.icon(this, R.drawable.ic_checklist, () -> open(null, true, false, false)), 0, dp(58));
-        bar.addView(Ui.icon(this, R.drawable.ic_file, () -> {
-            Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("text/*");
-            startActivityForResult(pick, PICK_TEXT);
-        }), 0, dp(58));
-        bar.addView(Ui.icon(this, R.drawable.ic_camera, () -> open(null, false, false, true)), 0, dp(58));
-        bar.addView(Ui.icon(this, R.drawable.ic_mic, () -> open(null, false, true, false)), 0, dp(58));
-        for (int i = 0; i < bar.getChildCount(); i++) bar.getChildAt(i).setLayoutParams(new LinearLayout.LayoutParams(0, dp(58), 1));
+        int[] icons = {R.drawable.ic_checklist, R.drawable.ic_file, R.drawable.ic_camera, R.drawable.ic_mic};
+        Runnable[] runs = {
+                () -> open(null, true, false, false),
+                () -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("text/*"), PICK_TEXT),
+                () -> open(null, false, false, true),
+                () -> open(null, false, true, false)};
+        for (int i = 0; i < 4; i++) bar.addView(Ui.icon(this, icons[i], runs[i]), new LinearLayout.LayoutParams(0, dp(58), 1));
         bottom.addView(bar, new LinearLayout.LayoutParams(0, dp(58), 1));
         TextView fab = Ui.text(this, "+", 32, Color.WHITE, Gravity.CENTER);
         fab.setBackground(Ui.round(this, Ui.BLUE, 30));
@@ -217,47 +387,105 @@ public class NotesActivity extends Activity {
         stage.addView(bottom, lp);
     }
 
+    private static List<String> ids(List<Note> notes) {
+        List<String> out = new ArrayList<>();
+        for (Note n : notes) out.add(n.id);
+        return out;
+    }
+
+    private void barButton(LinearLayout bar, String text, Runnable run) {
+        TextView t = Ui.text(this, text, 15, Look.text(), Gravity.CENTER);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setOnClickListener(v -> run.run());
+        bar.addView(t, new LinearLayout.LayoutParams(0, -1, 1));
+    }
+
+    private interface MetaChange { void apply(Properties m); }
+
+    private void bulk(MetaChange change) {
+        for (String s : selected) {
+            File f = new File(DIR, s + ".meta");
+            Properties m = Store.read(f);
+            change.apply(m);
+            Store.write(f, m);
+            if (m.containsKey("del") || m.containsKey("arch")) NoteAlarm.cancel(this, s);
+        }
+        selecting = false;
+        selected.clear();
+        showList();
+    }
+
     private void sortDialog() {
-        new AlertDialog.Builder(this).setTitle("Ordenar por").setSingleChoiceItems(SORTS, sort, (d, i) -> {
+        new AlertDialog.Builder(this).setSingleChoiceItems(SORTS, sort, (d, i) -> {
             sort = i;
+            prefs.edit().putInt("sort", i).apply();
             d.dismiss();
             showList();
         }).show();
     }
 
-    private void filterDialog() {
-        new AlertDialog.Builder(this).setTitle("Mostrar").setSingleChoiceItems(FILTERS, filter, (d, i) -> {
-            filter = i;
-            d.dismiss();
+    private void overflow(List<Note> notes) {
+        String[] items = {"Disposición: " + (grid ? "cuadrícula" : "lista") + " (cambiar)",
+                (showHidden ? "☑" : "☐") + "  Mostrar notas ocultas", "Seleccionar todo"};
+        new AlertDialog.Builder(this).setItems(items, (d, i) -> {
+            if (i == 0) {
+                grid = !grid;
+                prefs.edit().putBoolean("grid", grid).apply();
+            } else if (i == 1) {
+                showHidden = !showHidden;
+                prefs.edit().putBoolean("hidden", showHidden).apply();
+            } else {
+                selecting = true;
+                for (Note n : notes) selected.add(n.id);
+            }
             showList();
         }).show();
     }
 
-    private View card(Note n) {
+    private int cardColor(int c) {
+        return c == 0 ? Look.card() : (c & 0xFFFFFF) | (Look.light ? 0x99000000 : 0x55000000);
+    }
+
+    private View card(Note n, boolean compact) {
         LinearLayout c = new LinearLayout(this);
         c.setGravity(Gravity.CENTER_VERTICAL);
         c.setPadding(dp(16), dp(14), dp(16), dp(14));
-        c.setBackground(Ui.round(this, Look.card(), 18));
+        boolean on = selected.contains(n.id);
+        c.setBackground(Ui.round(this, on ? 0x884A9BFF : cardColor(n.color), 18));
         LinearLayout words = new LinearLayout(this);
         words.setOrientation(LinearLayout.VERTICAL);
-        TextView t = Ui.text(this, n.title, 17, Look.text(), Gravity.START);
+        TextView t = Ui.text(this, (n.pin ? "📌 " : "") + n.title, 17, Look.text(), Gravity.START);
         t.setTypeface(Typeface.DEFAULT_BOLD);
-        t.setMaxLines(1);
+        t.setMaxLines(compact ? 2 : 1);
         t.setEllipsize(android.text.TextUtils.TruncateAt.END);
         words.addView(t);
         if (!n.preview.isEmpty()) {
             TextView p = Ui.text(this, n.preview, 14, GREY, Gravity.START);
-            p.setMaxLines(3);
+            p.setMaxLines(compact ? 4 : 3);
             p.setEllipsize(android.text.TextUtils.TruncateAt.END);
             p.setPadding(0, dp(4), 0, 0);
             words.addView(p);
         }
-        String badges = (n.list ? "☑ Lista   " : "") + (n.photo != null ? "📷   " : "") + (n.voice != null ? "🎙   " : "");
-        TextView d = Ui.text(this, badges + DateFormat.format("d MMM yyyy, HH:mm", n.time), 12, Ui.BLUE, Gravity.START);
+        StringBuilder meta2 = new StringBuilder();
+        if (n.list) meta2.append("☑  ");
+        if (n.photo != null) meta2.append("📷  ");
+        if (n.voice != null) meta2.append("🎙  ");
+        if (n.files > 0) meta2.append("📎  ");
+        if (n.alarm) meta2.append("🔔  ");
+        if (n.hid) meta2.append("🙈  ");
+        TextView d = Ui.text(this, meta2 + DateFormat.format("d MMM yyyy, HH:mm", n.time).toString(), 12, Ui.BLUE, Gravity.START);
         d.setPadding(0, dp(8), 0, 0);
         words.addView(d);
+        String labels = (n.book == null ? "" : "📓 " + n.book + "  ") + (n.tags.isEmpty() ? "" : "#" + n.tags.replace(",", " #"));
+        if (!labels.trim().isEmpty()) {
+            TextView l = Ui.text(this, labels.trim(), 12, GREY, Gravity.START);
+            l.setPadding(0, dp(4), 0, 0);
+            l.setMaxLines(1);
+            l.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            words.addView(l);
+        }
         c.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
-        if (n.photo != null) {
+        if (n.photo != null && !compact) {
             ImageView img = new ImageView(this);
             img.setScaleType(ImageView.ScaleType.CENTER_CROP);
             img.setBackground(Ui.round(this, 0xFF333333, 12));
@@ -267,20 +495,193 @@ public class NotesActivity extends Activity {
             ip.setMargins(dp(12), 0, 0, 0);
             c.addView(img, ip);
         }
-        c.setOnClickListener(v -> open(n.id, n.list, false, false));
-        c.setOnLongClickListener(v -> { confirmDelete(n.id); return true; });
+        c.setOnClickListener(v -> {
+            if (selecting) {
+                if (!selected.remove(n.id)) selected.add(n.id);
+                showList();
+            } else open(n.id, n.list, false, false);
+        });
+        c.setOnLongClickListener(v -> {
+            selecting = true;
+            if (!selected.remove(n.id)) selected.add(n.id);
+            showList();
+            return true;
+        });
         FrameLayout outer = new FrameLayout(this);
-        outer.setPadding(dp(12), dp(5), dp(12), dp(5));
+        outer.setPadding(dp(compact ? 6 : 12), dp(5), dp(compact ? 6 : 12), dp(5));
         outer.addView(c, -1, -2);
         return outer;
     }
 
-    private void confirmDelete(String noteId) {
-        Util.confirm(this, "¿Eliminar esta nota con sus adjuntos?", () -> {
-            for (String ext : new String[]{".txt", ".lst", ".jpg", ".m4a"}) new File(DIR, noteId + ext).delete();
-            editing = false;
-            showList();
+    // ---- Side panel ----
+
+    private void openDrawer() {
+        if (drawer != null) return;
+        FrameLayout overlay = new FrameLayout(this);
+        overlay.setBackgroundColor(0x88000000);
+        overlay.setOnClickListener(v -> closeDrawer());
+        ScrollView sv = new ScrollView(this);
+        sv.setBackgroundColor(Look.dialog());
+        LinearLayout p = new LinearLayout(this);
+        p.setOrientation(LinearLayout.VERTICAL);
+        p.setPadding(0, dp(24), 0, dp(24));
+        TextView head = Ui.text(this, "Duck Notas", 24, Ui.BLUE, Gravity.START);
+        head.setTypeface(Typeface.DEFAULT_BOLD);
+        head.setPadding(dp(24), dp(12), dp(24), dp(16));
+        p.addView(head);
+        p.addView(entry(R.drawable.ic_note, "Todas las notas", view == ALL && bookFilter == null && tagFilter == null, () -> setView(ALL, null, null)));
+        p.addView(entry(R.drawable.ic_archive, "Archivo", view == ARCHIVE, () -> setView(ARCHIVE, null, null)));
+        p.addView(entry(R.drawable.ic_trash, "Eliminadas", view == TRASHED, () -> setView(TRASHED, null, null)));
+        p.addView(section("Libretas"));
+        p.addView(entry(R.drawable.ic_folder, "Tus libretas", bookFilter != null, this::booksDialog));
+        p.addView(section("Etiquetas"));
+        p.addView(entry(R.drawable.ic_hash, "Etiquetas", tagFilter != null, this::tagsDialog));
+        p.addView(section(""));
+        p.addView(entry(R.drawable.ic_settings, "Ajustes", false, this::settingsDialog));
+        p.addView(entry(R.drawable.ic_info, "Acerca de", false, () -> new AlertDialog.Builder(this).setTitle("Duck Notas")
+                .setMessage("Bloc de notas de Duck Gallery. Tus notas se guardan en este teléfono, en una carpeta oculta de la app.")
+                .setPositiveButton("Cerrar", null).show()));
+        sv.addView(p, -1, -2);
+        overlay.addView(sv, new FrameLayout.LayoutParams(dp(290), -1, Gravity.START));
+        drawer = overlay;
+        stage.addView(overlay, -1, -1);
+    }
+
+    private void closeDrawer() {
+        if (drawer == null) return;
+        stage.removeView(drawer);
+        drawer = null;
+    }
+
+    private View section(String s) {
+        TextView t = Ui.text(this, s, 13, GREY, Gravity.START);
+        t.setPadding(dp(24), dp(16), dp(24), dp(4));
+        return t;
+    }
+
+    private View entry(int icon, String name, boolean on, Runnable run) {
+        LinearLayout l = new LinearLayout(this);
+        l.setGravity(Gravity.CENTER_VERTICAL);
+        l.setPadding(dp(24), 0, dp(16), 0);
+        if (on) l.setBackground(Ui.round(this, Look.active(), 28));
+        ImageView i = new ImageView(this);
+        i.setImageResource(icon);
+        i.setColorFilter(Look.text());
+        l.addView(i, dp(22), dp(22));
+        TextView t = Ui.text(this, name, 16, Look.text(), Gravity.START);
+        t.setPadding(dp(20), 0, 0, 0);
+        l.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
+        l.setOnClickListener(v -> { closeDrawer(); run.run(); });
+        FrameLayout f = new FrameLayout(this);
+        f.setPadding(dp(8), dp(2), dp(8), dp(2));
+        f.addView(l, -1, dp(52));
+        return f;
+    }
+
+    private void setView(int v, String book, String tag) {
+        view = v;
+        bookFilter = book;
+        tagFilter = tag;
+        selecting = false;
+        selected.clear();
+        showList();
+    }
+
+    private void booksDialog() {
+        List<String> b = books();
+        List<String> items = new ArrayList<>(b);
+        items.add("＋  Nueva libreta");
+        if (!b.isEmpty()) items.add("🗑  Eliminar una libreta");
+        new AlertDialog.Builder(this).setTitle("Tus libretas").setItems(items.toArray(new String[0]), (d, i) -> {
+            if (i < b.size()) setView(ALL, b.get(i), null);
+            else if (i == b.size()) newBook(null);
+            else new AlertDialog.Builder(this).setTitle("Eliminar libreta").setItems(b.toArray(new String[0]), (d2, k) -> {
+                List<String> left = books();
+                left.remove(b.get(k));
+                saveNames("_libretas.cfg", left);
+                File[] all = DIR.listFiles();
+                if (all != null) for (File f : all) if (f.getName().endsWith(".meta")) {
+                    Properties m = Store.read(f);
+                    if (b.get(k).equals(m.getProperty("book"))) { m.remove("book"); Store.write(f, m); }
+                }
+                if (b.get(k).equals(bookFilter)) bookFilter = null;
+                showList();
+            }).show();
+        }).show();
+    }
+
+    private void newBook(Runnable then) {
+        Util.ask(this, "Nueva libreta", "", s -> {
+            List<String> b = books();
+            if (!b.contains(s)) { b.add(s); saveNames("_libretas.cfg", b); }
+            if (then != null) then.run();
+            else setView(ALL, s, null);
         });
+    }
+
+    private void tagsDialog() {
+        List<String> t = allTags();
+        List<String> items = new ArrayList<>();
+        for (String s : t) items.add("#" + s);
+        items.add("＋  Nueva etiqueta");
+        if (!t.isEmpty()) items.add("🗑  Eliminar una etiqueta");
+        new AlertDialog.Builder(this).setTitle("Etiquetas").setItems(items.toArray(new String[0]), (d, i) -> {
+            if (i < t.size()) setView(ALL, null, t.get(i));
+            else if (i == t.size()) newTag(null);
+            else new AlertDialog.Builder(this).setTitle("Eliminar etiqueta").setItems(items.subList(0, t.size()).toArray(new String[0]), (d2, k) -> {
+                List<String> left = allTags();
+                left.remove(t.get(k));
+                saveNames("_etiquetas.cfg", left);
+                File[] all = DIR.listFiles();
+                if (all != null) for (File f : all) if (f.getName().endsWith(".meta")) {
+                    Properties m = Store.read(f);
+                    List<String> own = new ArrayList<>(Arrays.asList(m.getProperty("tags", "").split(",")));
+                    if (own.remove(t.get(k))) { m.setProperty("tags", join(own)); Store.write(f, m); }
+                }
+                if (t.get(k).equals(tagFilter)) tagFilter = null;
+                showList();
+            }).show();
+        }).show();
+    }
+
+    private void newTag(Runnable then) {
+        Util.ask(this, "Nueva etiqueta", "", s -> {
+            s = s.replace(",", " ").trim();
+            if (s.isEmpty()) return;
+            List<String> t = allTags();
+            if (!t.contains(s)) { t.add(s); saveNames("_etiquetas.cfg", t); }
+            if (then != null) then.run();
+            else setView(ALL, null, s);
+        });
+    }
+
+    private static String join(List<String> l) {
+        StringBuilder b = new StringBuilder();
+        for (String s : l) if (!s.isEmpty()) b.append(b.length() == 0 ? "" : ",").append(s);
+        return b.toString();
+    }
+
+    private void settingsDialog() {
+        String[] items = {"Disposición: " + (grid ? "cuadrícula" : "lista") + " (cambiar)",
+                (showHidden ? "☑" : "☐") + "  Mostrar notas ocultas", "Vaciar las notas eliminadas"};
+        new AlertDialog.Builder(this).setTitle("Ajustes").setItems(items, (d, i) -> {
+            if (i == 0) { grid = !grid; prefs.edit().putBoolean("grid", grid).apply(); }
+            else if (i == 1) { showHidden = !showHidden; prefs.edit().putBoolean("hidden", showHidden).apply(); }
+            else { Util.confirm(this, "¿Eliminar para siempre todas las notas de «Eliminadas»?", () -> {
+                for (Note n : trashedNotes()) eraseNote(this, n.id);
+                showList();
+            }); return; }
+            showList();
+        }).show();
+    }
+
+    private List<Note> trashedNotes() {
+        int old = view;
+        String b = bookFilter, t = tagFilter, q = query;
+        view = TRASHED; bookFilter = null; tagFilter = null; query = "";
+        List<Note> out = notes();
+        view = old; bookFilter = b; tagFilter = t; query = q;
+        return out;
     }
 
     // ---- Editor ----
@@ -289,8 +690,12 @@ public class NotesActivity extends Activity {
         editing = true;
         id = noteId == null ? String.valueOf(System.currentTimeMillis()) : noteId;
         force = noteId == null;
+        metaDirty = false;
         startMic = thenMic;
         startPhoto = thenPhoto;
+        meta = noteId == null ? new Properties() : Store.read(part(".meta"));
+        if (noteId == null && bookFilter != null) { meta.setProperty("book", bookFilter); metaDirty = true; }
+        if (noteId == null && tagFilter != null) { meta.setProperty("tags", tagFilter); metaDirty = true; }
         String text = "";
         checklist = asList;
         if (noteId != null) {
@@ -298,67 +703,213 @@ public class NotesActivity extends Activity {
             checklist = lst.exists();
             text = read(checklist ? lst : part(".txt"));
         }
-        saved = noteId == null ? "" : text;
+        saved = noteId == null ? "" : meta.getProperty("title", "") + "\u0000" + text;
         savedList = checklist;
         buildEditor(text, noteId == null ? null : part(checklist ? ".lst" : ".txt"));
     }
 
+    private void setMeta(String k, String v) {
+        if (v == null || v.isEmpty()) meta.remove(k); else meta.setProperty(k, v);
+        metaDirty = true;
+    }
+
+    private TextView emoji(String s, Runnable run) {
+        TextView t = Ui.text(this, s, 20, Look.text(), Gravity.CENTER);
+        t.setOnClickListener(v -> run.run());
+        return t;
+    }
+
     private void buildEditor(String text, File existing) {
         stage.removeAllViews();
+        drawer = null;
+        if (meta.containsKey("keep")) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         LinearLayout top = new LinearLayout(this);
         top.setGravity(Gravity.CENTER_VERTICAL);
         top.setPadding(dp(8), dp(4), dp(8), 0);
         top.addView(Ui.icon(this, R.drawable.ic_back, this::close), dp(52), dp(52));
-        top.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
-        top.addView(Ui.icon(this, R.drawable.ic_send, this::share), dp(52), dp(52));
-        top.addView(Ui.icon(this, R.drawable.ic_trash, () -> {
-            if (!part(".txt").exists() && !part(".lst").exists()) { discard(); return; }
-            confirmDelete(id);
-        }), dp(52), dp(52));
+        LinearLayout chip = new LinearLayout(this);
+        chip.setGravity(Gravity.CENTER_VERTICAL);
+        chip.setBackground(Ui.round(this, Look.card(), 20));
+        chip.setPadding(dp(14), 0, dp(6), 0);
+        TextView chipText = Ui.text(this, "📓 " + (meta.getProperty("book") == null ? "Sin libreta" : meta.getProperty("book")), 14,
+                Look.text(), Gravity.START);
+        chipText.setMaxLines(1);
+        chipText.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        chipText.setOnClickListener(v -> bookPicker());
+        chip.addView(chipText, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView plus = Ui.text(this, "＋", 18, Look.text(), Gravity.CENTER);
+        plus.setOnClickListener(v -> newBook(() -> {
+            List<String> b = books();
+            setMeta("book", b.isEmpty() ? null : b.get(b.size() - 1));
+            refreshChip(chipText);
+        }));
+        chip.addView(plus, dp(34), dp(38));
+        top.addView(chip, new LinearLayout.LayoutParams(0, dp(38), 1));
+        TextView pin = emoji("📌", () -> {});
+        pin.setAlpha(meta.containsKey("pin") ? 1f : 0.4f);
+        pin.setOnClickListener(v -> {
+            setMeta("pin", meta.containsKey("pin") ? null : "1");
+            pin.setAlpha(meta.containsKey("pin") ? 1f : 0.4f);
+        });
+        top.addView(pin, dp(46), dp(48));
+        TextView bell = emoji("🔔", this::alarmDialog);
+        bell.setAlpha(alarmTime() > System.currentTimeMillis() ? 1f : 0.4f);
+        top.addView(bell, dp(46), dp(48));
+        top.addView(Ui.icon(this, R.drawable.ic_more, this::menu), dp(48), dp(48));
         col.addView(top);
 
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         LinearLayout inner = new LinearLayout(this);
         inner.setOrientation(LinearLayout.VERTICAL);
-        TextView meta = Ui.text(this, existing == null ? "Nota nueva"
-                : "Editada " + DateFormat.format("d MMM yyyy, HH:mm", existing.lastModified()), 12, GREY, Gravity.START);
-        meta.setPadding(dp(22), dp(4), dp(22), dp(6));
-        inner.addView(meta);
+        titleEt = new EditText(this);
+        titleEt.setBackground(null);
+        titleEt.setTextSize(22);
+        titleEt.setTypeface(Typeface.DEFAULT_BOLD);
+        titleEt.setTextColor(Look.text());
+        titleEt.setHint("Título");
+        titleEt.setHintTextColor(0xFF888888);
+        titleEt.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        titleEt.setPadding(dp(22), dp(14), dp(22), dp(4));
+        titleEt.setText(meta.getProperty("title", ""));
+        inner.addView(titleEt, -1, -2);
         attach = new LinearLayout(this);
         attach.setOrientation(LinearLayout.VERTICAL);
-        attach.setPadding(dp(16), 0, dp(16), dp(6));
+        attach.setPadding(dp(16), dp(4), dp(16), dp(6));
         inner.addView(attach);
         holder = new LinearLayout(this);
         holder.setOrientation(LinearLayout.VERTICAL);
         inner.addView(holder, new LinearLayout.LayoutParams(-1, -2));
+        String stamp = existing == null ? "Nota nueva"
+                : "Creada el " + DateFormat.format("MMMM d yyyy, HH:mm", Long.parseLong(id))
+                + "\nModificada el " + DateFormat.format("MMMM d yyyy, HH:mm", existing.lastModified());
+        TextView foot = Ui.text(this, stamp, 12, GREY, Gravity.START);
+        foot.setTypeface(Typeface.defaultFromStyle(Typeface.ITALIC));
+        foot.setPadding(dp(22), dp(8), dp(22), dp(20));
+        inner.addView(foot);
         scroll.addView(inner, -1, -2);
         col.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
 
-        LinearLayout tools = new LinearLayout(this);
-        tools.setGravity(Gravity.CENTER);
-        tools.setBackground(Ui.round(this, Look.bar(), 30));
-        tools.addView(Ui.icon(this, R.drawable.ic_checklist, this::toggleList), new LinearLayout.LayoutParams(0, dp(54), 1));
-        tools.addView(Ui.icon(this, R.drawable.ic_camera, this::photoDialog), new LinearLayout.LayoutParams(0, dp(54), 1));
-        tools.addView(Ui.icon(this, R.drawable.ic_mic, this::toggleRecording), new LinearLayout.LayoutParams(0, dp(54), 1));
-        LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(-1, dp(54));
-        tp.setMargins(dp(40), dp(4), dp(40), dp(10));
-        col.addView(tools, tp);
+        col.addView(formatBar(), new LinearLayout.LayoutParams(-1, dp(48)));
         stage.addView(col, -1, -1);
 
         fillContent(text);
         refreshAttach();
-        if (existing == null) body_focus();
+        if (existing == null) bodyFocus();
         if (startPhoto) { startPhoto = false; handler.postDelayed(this::photoDialog, 150); }
         if (startMic) { startMic = false; handler.postDelayed(this::toggleRecording, 150); }
     }
 
-    private void body_focus() {
-        View target = checklist && rows != null && rows.getChildCount() > 0
-                ? ((ViewGroup) rows.getChildAt(0)).getChildAt(1) : body;
-        if (target == null) return;
+    private void refreshChip(TextView chip) {
+        chip.setText("📓 " + (meta.getProperty("book") == null ? "Sin libreta" : meta.getProperty("book")));
+    }
+
+    private void bookPicker() {
+        List<String> b = books();
+        List<String> items = new ArrayList<>();
+        items.add("Sin libreta");
+        items.addAll(b);
+        new AlertDialog.Builder(this).setTitle("Libreta").setItems(items.toArray(new String[0]), (d, i) -> {
+            setMeta("book", i == 0 ? null : b.get(i - 1));
+            buildEditorKeep();
+        }).show();
+    }
+
+    /** Rebuilds the editor around what is already typed. */
+    private void buildEditorKeep() {
+        String t = content();
+        String title = titleEt.getText().toString();
+        setMeta("title", title);
+        boolean wasForce = force;
+        buildEditor(checklist ? t : t, part(checklist ? ".lst" : ".txt").exists() ? part(checklist ? ".lst" : ".txt") : null);
+        force = wasForce;
+    }
+
+    private HorizontalScrollView formatBar() {
+        HorizontalScrollView hs = new HorizontalScrollView(this);
+        hs.setHorizontalScrollBarEnabled(false);
+        hs.setBackgroundColor(Look.card());
+        LinearLayout l = new LinearLayout(this);
+        l.setGravity(Gravity.CENTER_VERTICAL);
+        String[] labels = {"B", "I", "S̶", "H#", "❝", "</>", "🔗", "🖼", "☑", "↶", "↷"};
+        Runnable[] acts = {
+                () -> wrap("**", "**"), () -> wrap("*", "*"), () -> wrap("~~", "~~"), () -> prefix("# "), () -> prefix("> "),
+                () -> wrap("`", "`"), () -> wrap("[", "](https://)"), this::photoDialog, this::toggleList, this::undo, this::redo};
+        for (int i = 0; i < labels.length; i++) {
+            TextView t = Ui.text(this, labels[i], 18, Look.text(), Gravity.CENTER);
+            if (i < 3) t.setTypeface(Typeface.DEFAULT_BOLD);
+            final Runnable a = acts[i];
+            t.setOnClickListener(v -> a.run());
+            l.addView(t, new LinearLayout.LayoutParams(dp(50), -1));
+        }
+        hs.addView(l, -2, -1);
+        return hs;
+    }
+
+    private void wrap(String left, String right) {
+        if (body == null) { Util.toast(this, "Convierte la lista a texto para dar formato"); return; }
+        Editable e = body.getText();
+        int a = Math.max(0, Math.min(body.getSelectionStart(), body.getSelectionEnd()));
+        int b = Math.max(0, Math.max(body.getSelectionStart(), body.getSelectionEnd()));
+        if (a == b) {
+            e.insert(a, left + right);
+            body.setSelection(a + left.length());
+        } else {
+            e.insert(b, right);
+            e.insert(a, left);
+            body.setSelection(b + left.length() + right.length());
+        }
+        body.requestFocus();
+    }
+
+    private void prefix(String p) {
+        if (body == null) { Util.toast(this, "Convierte la lista a texto para dar formato"); return; }
+        Editable e = body.getText();
+        int pos = Math.max(0, body.getSelectionStart());
+        int start = e.toString().lastIndexOf('\n', pos - 1) + 1;
+        e.insert(start, p);
+        body.requestFocus();
+    }
+
+    private void watch(EditText e) {
+        hist.clear();
+        hist.add(e.getText().toString());
+        hpos = 0;
+        e.addTextChangedListener(new TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+            public void onTextChanged(CharSequence s, int a, int b, int c) { }
+            public void afterTextChanged(Editable s) {
+                if (applying) return;
+                String t = s.toString();
+                if (t.equals(hist.get(hpos))) return;
+                while (hist.size() > hpos + 1) hist.remove(hist.size() - 1);
+                long now = System.currentTimeMillis();
+                if (now - lastEdit < 700 && hpos > 0) hist.set(hpos, t);
+                else { hist.add(t); hpos++; }
+                lastEdit = now;
+                if (hist.size() > 200) { hist.remove(0); hpos--; }
+            }
+        });
+    }
+
+    private void undo() { stepHistory(-1); }
+    private void redo() { stepHistory(1); }
+
+    private void stepHistory(int by) {
+        if (body == null) return;
+        int n = hpos + by;
+        if (n < 0 || n >= hist.size()) return;
+        hpos = n;
+        applying = true;
+        body.setText(hist.get(hpos));
+        body.setSelection(body.length());
+        applying = false;
+    }
+
+    private void bodyFocus() {
+        View target = titleEt;
         target.postDelayed(() -> {
             target.requestFocus();
             ((InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).showSoftInput(target, 0);
@@ -376,13 +927,14 @@ public class NotesActivity extends Activity {
             body.setGravity(Gravity.TOP | Gravity.START);
             body.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE
                     | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
-            body.setTextSize(18);
+            body.setTextSize(17);
             body.setTextColor(Look.text());
             body.setHintTextColor(0xFF888888);
-            body.setHint("Escribe tu nota…");
-            body.setMinHeight(dp(260));
-            body.setPadding(dp(22), dp(10), dp(22), dp(24));
+            body.setHint("¡Tomar nota!");
+            body.setMinHeight(dp(220));
+            body.setPadding(dp(22), dp(6), dp(22), dp(16));
             body.setText(text);
+            watch(body);
             holder.addView(body, -1, -2);
             return;
         }
@@ -398,7 +950,7 @@ public class NotesActivity extends Activity {
         }
         if (!any) addRow(false, "", -1);
         TextView add = Ui.text(this, "+  Añadir elemento", 16, Ui.BLUE, Gravity.START);
-        add.setPadding(dp(22), dp(14), dp(22), dp(24));
+        add.setPadding(dp(22), dp(14), dp(22), dp(16));
         add.setOnClickListener(v -> { addRow(false, "", -1); focusLast(); });
         holder.addView(add, -1, -2);
     }
@@ -449,7 +1001,7 @@ public class NotesActivity extends Activity {
         et.setAlpha(on ? 0.5f : 1f);
     }
 
-    /** The note as it would be saved. */
+    /** The note body as it would be saved. */
     private String content() {
         if (!checklist) return body == null ? "" : body.getText().toString();
         StringBuilder b = new StringBuilder();
@@ -472,14 +1024,155 @@ public class NotesActivity extends Activity {
 
     private void toggleList() {
         String t = plain();
-        if (checklist) {
-            checklist = false;
-            fillContent(t);
-        } else {
-            checklist = true;
-            fillContent(t);
-        }
+        checklist = !checklist;
+        fillContent(t);
         force = true;
+    }
+
+    // ---- Menu, colour, tags, reminder, export ----
+
+    private void menu() {
+        List<String> names = new ArrayList<>();
+        List<Runnable> runs = new ArrayList<>();
+        boolean trashed = meta.containsKey("del");
+        if (trashed) {
+            names.add("Restaurar");
+            runs.add(() -> { setMeta("del", null); persist(); showList(); Util.toast(this, "Nota restaurada"); });
+            names.add("Eliminar para siempre");
+            runs.add(() -> Util.confirm(this, "¿Eliminar esta nota para siempre?", () -> {
+                eraseNote(this, id);
+                editing = false;
+                showList();
+            }));
+        } else {
+            names.add(checklist ? "Convertir a texto" : "Convertir a lista");
+            runs.add(this::toggleList);
+            names.add(meta.containsKey("arch") ? "Desarchivar" : "Archivar");
+            runs.add(() -> {
+                boolean was = meta.containsKey("arch");
+                setMeta("arch", was ? null : "1");
+                if (!was) NoteAlarm.cancel(this, id);
+                close();
+                Util.toast(this, was ? "Nota desarchivada" : "Nota archivada");
+            });
+            names.add("Eliminar");
+            runs.add(() -> {
+                setMeta("del", "1");
+                setMeta("pin", null);
+                NoteAlarm.cancel(this, id);
+                close();
+                Util.toast(this, "Nota movida a Eliminadas");
+            });
+            names.add((meta.containsKey("hid") ? "☑" : "☐") + "  Ocultar");
+            runs.add(() -> setMeta("hid", meta.containsKey("hid") ? null : "1"));
+            names.add((meta.containsKey("keep") ? "☑" : "☐") + "  Pantalla siempre activa");
+            runs.add(() -> {
+                boolean on = !meta.containsKey("keep");
+                setMeta("keep", on ? "1" : null);
+                if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            });
+            names.add("Cambiar color");
+            runs.add(this::colorDialog);
+            names.add("Adjuntar archivos");
+            runs.add(() -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), PICK_FILE));
+            names.add(rec != null ? "Detener grabación" : "Grabar audio");
+            runs.add(this::toggleRecording);
+            names.add("Hacer una foto");
+            runs.add(this::takePhoto);
+            names.add("Etiquetas");
+            runs.add(this::noteTagsDialog);
+        }
+        names.add("Exportar");
+        runs.add(this::export);
+        names.add("Compartir");
+        runs.add(this::share);
+        new AlertDialog.Builder(this).setItems(names.toArray(new String[0]), (d, i) -> runs.get(i).run()).show();
+    }
+
+    private void colorDialog() {
+        new AlertDialog.Builder(this).setTitle("Color de la nota").setItems(COLOR_NAMES, (d, i) -> setMeta("color", COLORS[i] == 0 ? null : String.valueOf(COLORS[i]))).show();
+    }
+
+    private void noteTagsDialog() {
+        List<String> all = allTags();
+        if (all.isEmpty()) {
+            newTag(() -> {
+                List<String> t = allTags();
+                if (!t.isEmpty()) setMeta("tags", t.get(t.size() - 1));
+            });
+            return;
+        }
+        List<String> own = new ArrayList<>(Arrays.asList(meta.getProperty("tags", "").split(",")));
+        boolean[] on = new boolean[all.size()];
+        for (int i = 0; i < on.length; i++) on[i] = own.contains(all.get(i));
+        new AlertDialog.Builder(this).setTitle("Etiquetas")
+                .setMultiChoiceItems(all.toArray(new String[0]), on, (d, i, c) -> on[i] = c)
+                .setPositiveButton("Aceptar", (d, w) -> {
+                    List<String> out = new ArrayList<>();
+                    for (int i = 0; i < on.length; i++) if (on[i]) out.add(all.get(i));
+                    setMeta("tags", join(out));
+                })
+                .setNeutralButton("Nueva etiqueta", (d, w) -> newTag(() -> {
+                    List<String> t = allTags();
+                    List<String> cur = new ArrayList<>(Arrays.asList(meta.getProperty("tags", "").split(",")));
+                    if (!t.isEmpty()) cur.add(t.get(t.size() - 1));
+                    setMeta("tags", join(cur));
+                }))
+                .setNegativeButton("Cancelar", null).show();
+    }
+
+    private long alarmTime() {
+        try { return Long.parseLong(meta.getProperty("alarm", "0")); } catch (NumberFormatException e) { return 0; }
+    }
+
+    private void alarmDialog() {
+        if (alarmTime() > System.currentTimeMillis()) {
+            String when = DateFormat.format("d MMM yyyy, HH:mm", alarmTime()).toString();
+            new AlertDialog.Builder(this).setTitle("Recordatorio: " + when).setItems(new String[]{"Cambiar", "Quitar"}, (d, i) -> {
+                if (i == 1) {
+                    setMeta("alarm", null);
+                    NoteAlarm.cancel(this, id);
+                    buildEditorKeep();
+                } else pickAlarm();
+            }).show();
+        } else pickAlarm();
+    }
+
+    private void pickAlarm() {
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED)
+            requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 5);
+        Calendar c = Calendar.getInstance();
+        new DatePickerDialog(this, (v, y, m, d) -> new TimePickerDialog(this, (tv, h, min) -> {
+            Calendar t = Calendar.getInstance();
+            t.set(y, m, d, h, min, 0);
+            if (t.getTimeInMillis() <= System.currentTimeMillis()) {
+                Util.toast(this, "Elige una hora futura");
+                return;
+            }
+            setMeta("alarm", String.valueOf(t.getTimeInMillis()));
+            NoteAlarm.set(this, id, titleEt.getText().toString(), t.getTimeInMillis());
+            Util.toast(this, "Recordatorio puesto");
+            buildEditorKeep();
+        }, 9, 0, true).show(), c.get(Calendar.YEAR), c.get(Calendar.MONTH), c.get(Calendar.DAY_OF_MONTH)).show();
+    }
+
+    private void export() {
+        String t = plain();
+        String title = titleEt.getText().toString().trim();
+        if (t.trim().isEmpty() && title.isEmpty()) return;
+        File dir = new File(Util.ROOT, "Download/Notas");
+        dir.mkdirs();
+        String name = (title.isEmpty() ? "Nota " + id : title).replaceAll("[\\\\/:*?\"<>|]", "_");
+        File out = Util.unique(dir, name + ".txt");
+        try (Writer w = new OutputStreamWriter(new FileOutputStream(out), StandardCharsets.UTF_8)) {
+            if (!title.isEmpty()) w.write(title + "\n\n");
+            w.write(t);
+            Util.toast(this, "Exportada a Descargas/Notas");
+        } catch (IOException e) {
+            Util.toast(this, "No se pudo exportar");
+        }
     }
 
     // ---- Attachments ----
@@ -498,8 +1191,9 @@ public class NotesActivity extends Activity {
             TextView x = Ui.text(this, "✕", 16, Color.WHITE, Gravity.CENTER);
             x.setBackground(Ui.round(this, 0x99000000, 18));
             x.setOnClickListener(v -> { photo.delete(); force = true; refreshAttach(); });
-            f.addView(x, new FrameLayout.LayoutParams(dp(36), dp(36), Gravity.TOP | Gravity.END));
-            ((FrameLayout.LayoutParams) x.getLayoutParams()).setMargins(0, dp(8), dp(8), 0);
+            FrameLayout.LayoutParams xp = new FrameLayout.LayoutParams(dp(36), dp(36), Gravity.TOP | Gravity.END);
+            xp.setMargins(0, dp(8), dp(8), 0);
+            f.addView(x, xp);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(200));
             lp.setMargins(0, 0, 0, dp(8));
             attach.addView(f, lp);
@@ -529,7 +1223,40 @@ public class NotesActivity extends Activity {
                 del.setOnClickListener(v -> { stopPlayer(); voice.delete(); force = true; refreshAttach(); });
                 line.addView(del, dp(40), dp(40));
             }
-            attach.addView(line, new LinearLayout.LayoutParams(-1, -2));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+            lp.setMargins(0, 0, 0, dp(8));
+            attach.addView(line, lp);
+        }
+        File[] files = part(".files").listFiles();
+        if (files != null) for (File f : files) {
+            TextView chip = Ui.text(this, "📎  " + f.getName(), 14, Look.text(), Gravity.START);
+            chip.setMaxLines(1);
+            chip.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+            chip.setPadding(dp(14), dp(10), dp(14), dp(10));
+            chip.setBackground(Ui.round(this, Look.card(), 18));
+            chip.setOnClickListener(v -> new AlertDialog.Builder(this).setTitle(f.getName())
+                    .setItems(new String[]{"Guardar en Descargas/Notas", "Quitar de la nota"}, (d, i) -> {
+                        if (i == 0) {
+                            File dir = new File(Util.ROOT, "Download/Notas");
+                            dir.mkdirs();
+                            File out = Util.unique(dir, f.getName());
+                            try (InputStream in = new FileInputStream(f); OutputStream o = new FileOutputStream(out)) {
+                                byte[] buf = new byte[1 << 16];
+                                for (int n; (n = in.read(buf)) > 0; ) o.write(buf, 0, n);
+                                Util.toast(this, "Guardado en Descargas/Notas");
+                            } catch (IOException e) {
+                                out.delete();
+                                Util.toast(this, "No se pudo guardar");
+                            }
+                        } else {
+                            f.delete();
+                            force = true;
+                            refreshAttach();
+                        }
+                    }).show());
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+            lp.setMargins(0, 0, 0, dp(6));
+            attach.addView(chip, lp);
         }
     }
 
@@ -628,20 +1355,24 @@ public class NotesActivity extends Activity {
                         .setType("image/*"), PICK_PHOTO);
                 return;
             }
-            ContentValues v = new ContentValues();
-            v.put(MediaStore.Images.Media.DISPLAY_NAME, "duck_nota_" + System.currentTimeMillis() + ".jpg");
-            v.put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
-            if (Build.VERSION.SDK_INT >= 29) v.put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/DuckTemp");
-            try {
-                camera = getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v);
-                if (camera == null) throw new IllegalStateException();
-                Intent shot = new Intent(MediaStore.ACTION_IMAGE_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT, camera)
-                        .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                startActivityForResult(shot, TAKE_PHOTO);
-            } catch (RuntimeException e) {
-                Util.toast(this, "No se pudo abrir la cámara");
-            }
+            takePhoto();
         }).show();
+    }
+
+    private void takePhoto() {
+        ContentValues v = new ContentValues();
+        v.put(MediaStore.Images.Media.DISPLAY_NAME, "duck_nota_" + System.currentTimeMillis() + ".jpg");
+        v.put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
+        if (Build.VERSION.SDK_INT >= 29) v.put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/DuckTemp");
+        try {
+            camera = getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v);
+            if (camera == null) throw new IllegalStateException();
+            Intent shot = new Intent(MediaStore.ACTION_IMAGE_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT, camera)
+                    .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivityForResult(shot, TAKE_PHOTO);
+        } catch (RuntimeException e) {
+            Util.toast(this, "No se pudo abrir la cámara");
+        }
     }
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
@@ -653,7 +1384,16 @@ public class NotesActivity extends Activity {
             try { getContentResolver().delete(u, null, null); } catch (RuntimeException ignored) { }
             return;
         }
-        if (result != RESULT_OK || data == null || data.getData() == null) return;
+        if (result != RESULT_OK || data == null) return;
+        if (request == PICK_FILE) {
+            List<Uri> uris = new ArrayList<>();
+            if (data.getClipData() != null) {
+                for (int i = 0; i < data.getClipData().getItemCount(); i++) uris.add(data.getClipData().getItemAt(i).getUri());
+            } else if (data.getData() != null) uris.add(data.getData());
+            attachFiles(uris);
+            return;
+        }
+        if (data.getData() == null) return;
         if (request == PICK_PHOTO) importPhoto(data.getData());
         else if (request == PICK_TEXT) {
             try (InputStream in = getContentResolver().openInputStream(data.getData())) {
@@ -670,6 +1410,31 @@ public class NotesActivity extends Activity {
                 Util.toast(this, "No se pudo leer el archivo");
             }
         }
+    }
+
+    private void attachFiles(List<Uri> uris) {
+        if (!editing || id == null) return;
+        File dir = part(".files");
+        dir.mkdirs();
+        int bad = 0;
+        for (Uri u : uris) {
+            String name = "archivo";
+            try (Cursor c = getContentResolver().query(u, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+                if (c != null && c.moveToFirst() && c.getString(0) != null) name = c.getString(0);
+            } catch (RuntimeException ignored) { }
+            File out = Util.unique(dir, name.replace('/', '_'));
+            try (InputStream in = getContentResolver().openInputStream(u); OutputStream o = new FileOutputStream(out)) {
+                if (in == null) throw new IOException();
+                byte[] buf = new byte[1 << 16];
+                for (int n; (n = in.read(buf)) > 0; ) o.write(buf, 0, n);
+            } catch (IOException | RuntimeException e) {
+                out.delete();
+                bad++;
+            }
+        }
+        force = true;
+        if (bad > 0) Util.toast(this, "No se pudieron adjuntar: " + bad);
+        refreshAttach();
     }
 
     private void importPhoto(Uri u) {
@@ -691,45 +1456,45 @@ public class NotesActivity extends Activity {
 
     // ---- Saving ----
 
-    /** Writes the note when it changed; a note with nothing in it is discarded. */
-    private void persist() {
-        if (id == null || (body == null && rows == null)) return;
+    /** Writes the note when it changed. Returns false when the note was empty and got discarded. */
+    private boolean persist() {
+        if (id == null || (body == null && rows == null) || titleEt == null) return true;
         String t = content();
-        boolean attached = part(".jpg").exists() || part(".m4a").exists();
+        String title = titleEt.getText().toString().trim();
+        if (!title.equals(meta.getProperty("title", ""))) setMeta("title", title);
+        boolean attached = part(".jpg").exists() || part(".m4a").exists()
+                || (part(".files").list() != null && part(".files").list().length > 0);
         File txt = part(".txt"), lst = part(".lst");
-        if (t.trim().isEmpty() && !attached) {
-            txt.delete();
-            lst.delete();
+        if (t.trim().isEmpty() && title.isEmpty() && !attached) {
+            eraseNote(this, id);
             saved = "";
-            return;
+            return false;
         }
         File out = checklist ? lst : txt, other = checklist ? txt : lst;
-        if (!force && out.exists() && t.equals(saved) && checklist == savedList) return;
+        String key = title + "\u0000" + t;
         DIR.mkdirs();
         try { new File(Store.HOME, ".nomedia").createNewFile(); } catch (IOException ignored) { }
+        if (metaDirty) {
+            Store.write(part(".meta"), meta);
+            metaDirty = false;
+        }
+        if (!force && out.exists() && key.equals(saved) && checklist == savedList) return true;
         try (Writer w = new OutputStreamWriter(new FileOutputStream(out), StandardCharsets.UTF_8)) {
             w.write(t);
             other.delete();
-            saved = t;
+            saved = key;
             savedList = checklist;
             force = false;
         } catch (IOException e) {
             Util.toast(this, "No se pudo guardar la nota");
         }
-    }
-
-    private void discard() {
-        stopRecording();
-        for (String ext : new String[]{".txt", ".lst", ".jpg", ".m4a", ".rec"}) part(ext).delete();
-        body = null;
-        rows = null;
-        showList();
+        return true;
     }
 
     private void close() {
         stopRecording();
         stopPlayer();
-        persist();
+        if (!persist()) Util.toast(this, "Se ha descartado la nota vacía");
         showList();
     }
 
@@ -741,12 +1506,20 @@ public class NotesActivity extends Activity {
                 b.append(line.startsWith("[x]") ? "☑ " : "☐ ").append(line.substring(4)).append('\n');
             t = b.toString().trim();
         }
+        String title = titleEt.getText().toString().trim();
+        if (!title.isEmpty()) t = title + "\n\n" + t;
         if (t.trim().isEmpty()) return;
         Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, t);
         startActivity(Intent.createChooser(send, "Enviar"));
     }
 
     @Override public void onBackPressed() {
-        if (editing) close(); else super.onBackPressed();
+        if (drawer != null) closeDrawer();
+        else if (editing) close();
+        else if (selecting) { selecting = false; selected.clear(); showList(); }
+        else if (view != ALL || bookFilter != null || tagFilter != null || !query.isEmpty()) {
+            query = "";
+            setView(ALL, null, null);
+        } else super.onBackPressed();
     }
 }

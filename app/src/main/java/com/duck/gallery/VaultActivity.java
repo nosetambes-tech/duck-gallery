@@ -44,11 +44,12 @@ public class VaultActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         internal = false;
-        if (Vault.relock) {
+        if (Vault.relock || (unlocked && Vault.expired())) {
             Vault.relock = false;
             finish();
             return;
         }
+        Vault.back();
         if (unlocked && adapter != null) {
             items.clear();
             items.addAll(Vault.list());
@@ -59,7 +60,7 @@ public class VaultActivity extends Activity {
 
     @Override protected void onStop() {
         super.onStop();
-        if (!internal && !isFinishing()) finish(); // leaving the app locks the vault
+        if (!internal && !isFinishing()) Vault.left(); // leaving the app locks the vault after a few seconds
     }
 
     private int dp(float v) { return Ui.dp(this, v); }

@@ -22,6 +22,12 @@ final class Vault {
     /** Set when the app was left while a vault file was open, so the vault closes itself. */
     static volatile boolean relock;
 
+    /** When the app last went out of sight; a short grace period avoids closing the vault on a passing pause. */
+    private static volatile long leftAt;
+    static void left() { leftAt = android.os.SystemClock.elapsedRealtime(); }
+    static void back() { leftAt = 0; }
+    static boolean expired() { long l = leftAt; return l != 0 && android.os.SystemClock.elapsedRealtime() - l > 5000; }
+
     private static SharedPreferences prefs(Context c) {
         return c.getSharedPreferences("vault", Context.MODE_PRIVATE);
     }
