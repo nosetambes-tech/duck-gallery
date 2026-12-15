@@ -13,12 +13,12 @@ import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.util.Locale;
 
-/** Lets other apps read files from the archive (to open or send them), and nothing else. */
+/** Lets other apps read files the person chose to open or send, and nothing hidden. */
 public class ArchiveProvider extends ContentProvider {
     static final String AUTH = "com.duck.gallery.archive";
 
     static Uri uri(File f) {
-        String rel = f.getPath().substring(ArchiveActivity.ROOT.getPath().length() + 1);
+        String rel = f.getPath().substring(Util.ROOT.getPath().length() + 1);
         return new Uri.Builder().scheme("content").authority(AUTH).encodedPath("/" + Uri.encode(rel, "/")).build();
     }
 
@@ -32,9 +32,12 @@ public class ArchiveProvider extends ContentProvider {
     private File file(Uri u) throws FileNotFoundException {
         try {
             String rel = u.getPath() == null ? "" : u.getPath();
-            File f = new File(ArchiveActivity.ROOT, rel).getCanonicalFile();
-            String root = ArchiveActivity.ROOT.getCanonicalPath() + File.separator;
+            File f = new File(Util.ROOT, rel).getCanonicalFile();
+            String root = Util.ROOT.getCanonicalPath() + File.separator;
             if (!f.getPath().startsWith(root) || !f.isFile()) throw new FileNotFoundException();
+            // Hidden folders (the vault, notes, trash) are never handed to other apps.
+            for (String part : f.getPath().substring(root.length()).split("/"))
+                if (part.startsWith(".")) throw new FileNotFoundException();
             return f;
         } catch (IOException e) {
             throw new FileNotFoundException();
