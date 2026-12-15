@@ -26,7 +26,7 @@ import java.util.*;
 public class ArchiveActivity extends Activity {
     static final File ROOT = Util.ROOT;
     private static final int PICK = 7;
-    private static final int HOME = 0, FOLDER = 1, CATEGORY = 2, ANALYSIS = 3, TRASH = 4, RECENT = 5;
+    private static final int HOME = 0, FOLDER = 1, CATEGORY = 2, ANALYSIS = 3, TRASH = 4, RECENT = 5, APPS = 6;
     private static final int IMG = 0, AUD = 1, VID = 2, DOC = 3, APP = 4, OTH = 5;
     private static final String[] CAT_NAMES = {"Imágenes", "Audio", "Videos", "Documentos", "Aplicaciones", "Otros"};
     private static final int[] CAT_ICONS = {R.drawable.ic_photos, R.drawable.ic_audio, R.drawable.ic_video,
@@ -51,6 +51,17 @@ public class ArchiveActivity extends Activity {
         PriorityQueue<Entry> big = new PriorityQueue<>(32, (a, b) -> Long.compare(a.size, b.size));
         Scan() { for (int i = 0; i < 6; i++) cat.add(new ArrayList<>()); }
     }
+
+    private static final class AppItem {
+        String label, pkg, version;
+        long size;
+        android.graphics.drawable.Drawable icon;
+        String apk;
+        boolean system;
+    }
+
+    private static volatile List<AppItem> appList;
+    private static boolean loadingApps, showSystem;
 
     private static volatile Scan last;
     private static volatile long scanAt;
@@ -150,6 +161,7 @@ public class ArchiveActivity extends Activity {
                 }
                 Object o = items.get(i - 1);
                 if (o instanceof View) return (View) o;
+                if (o instanceof AppItem) return appRow((AppItem) o);
                 if (o instanceof String) {
                     TextView t = Ui.text(ArchiveActivity.this, (String) o, 14, GREY, Gravity.START);
                     t.setPadding(dp(22), dp(18), dp(22), dp(6));
@@ -193,6 +205,7 @@ public class ArchiveActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         startScan(false);
+        if (screen == APPS) appList = null; // an app may have been installed or removed meanwhile
         if (adapter != null) reload();
     }
 
@@ -223,6 +236,110 @@ public class ArchiveActivity extends Activity {
 
     private static void invalidate() { scanAt = 0; }
 
+    /** Reads the installed apps off the main thread (labels and icons are slow to load). */
+    private void loadApps() {
+        synchronized (ArchiveActivity.class) {
+            if (loadingApps) return;
+            loadingApps = true;
+        }
+        new Thread(() -> {
+            List<AppItem> out = new ArrayList<>();
+            try {
+                android.content.pm.PackageManager pm = getPackageManager();
+                for (android.content.pm.ApplicationInfo ai : pm.getInstalledApplications(0)) {
+                    AppItem a = new AppItem();
+                    a.pkg = ai.packageName;
+                    a.label = String.valueOf(ai.loadLabel(pm));
+                    a.icon = ai.loadIcon(pm);
+                    a.apk = ai.sourceDir;
+                    a.size = ai.sourceDir == null ? 0 : new File(ai.sourceDir).length();
+                    a.system = (ai.flags & android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0
+                            && (ai.flags & android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) == 0;
+                    try { a.version = pm.getPackageInfo(a.pkg, 0).versionName; } catch (Exception e) { a.version = null; }
+                    out.add(a);
+                }
+            } catch (RuntimeException ignored) { }
+            out.sort((x, y) -> x.label.compareToIgnoreCase(y.label));
+            appList = out;
+            synchronized (ArchiveActivity.class) { loadingApps = false; }
+            runOnUiThread(() -> { if (!isDestroyed() && screen == APPS && !selecting) reload(); });
+        }, "archive-apps").start();
+    }
+
+    private View appRow(AppItem a) {
+        LinearLayout line = new LinearLayout(this);
+        line.setGravity(Gravity.CENTER_VERTICAL);
+        line.setPadding(dp(16), dp(10), dp(16), dp(10));
+        line.setBackground(Ui.round(this, Look.card(), 18));
+        ImageView i = new ImageView(this);
+        i.setImageDrawable(a.icon);
+        line.addView(i, dp(44), dp(44));
+        LinearLayout words = new LinearLayout(this);
+        words.setOrientation(LinearLayout.VERTICAL);
+        words.setPadding(dp(16), 0, dp(8), 0);
+        TextView name = Ui.text(this, a.label, 16, Look.text(), Gravity.START);
+        name.setMaxLines(1);
+        name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        words.addView(name);
+        TextView d = Ui.text(this, (a.version == null ? "" : a.version + "  ·  ") + size(a.size)
+                + (a.system ? "  ·  Sistema" : ""), 13, GREY, Gravity.START);
+        d.setMaxLines(1);
+        words.addView(d);
+        line.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
+        line.setOnClickListener(v -> appDialog(a));
+        FrameLayout outer = new FrameLayout(this);
+        outer.setPadding(dp(12), dp(4), dp(12), dp(4));
+        outer.addView(line, -1, -2);
+        return outer;
+    }
+
+    private void appDialog(AppItem a) {
+        String[] names = {"Abrir", "Información de la app", "Extraer APK (elige el nombre)", "Desinstalar"};
+        new AlertDialog.Builder(this).setTitle(a.label).setItems(names, (d, i) -> {
+            try {
+                if (i == 0) {
+                    Intent l = getPackageManager().getLaunchIntentForPackage(a.pkg);
+                    if (l == null) Util.toast(this, "Esta app no se puede abrir");
+                    else startActivity(l);
+                } else if (i == 1) {
+                    startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + a.pkg)));
+                } else if (i == 2) extractApk(a);
+                else startActivity(new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + a.pkg)));
+            } catch (RuntimeException e) {
+                Util.toast(this, "No se pudo completar la acción");
+            }
+        }).show();
+    }
+
+    /** Copies the app's APK to Download/Apps under a name the person picks. */
+    private void extractApk(AppItem a) {
+        String suggestion = (a.label + (a.version == null ? "" : "_" + a.version)).replaceAll("[\\\\/:*?\"<>|]", "_");
+        Util.ask(this, "Extraer APK", "Se guarda en Descargas/Apps", "Nombre del archivo", "Guardar", suggestion, s -> {
+            File dest = new File(ROOT, "Download/Apps");
+            dest.mkdirs();
+            File out = Util.unique(dest, s.replace('/', '_') + ".apk");
+            busy.setVisibility(View.VISIBLE);
+            new Thread(() -> {
+                boolean ok = false;
+                try (InputStream in = new FileInputStream(a.apk); OutputStream o = new FileOutputStream(out)) {
+                    byte[] buf = new byte[1 << 16];
+                    for (int n; (n = in.read(buf)) > 0; ) o.write(buf, 0, n);
+                    ok = true;
+                } catch (IOException | RuntimeException e) {
+                    out.delete();
+                }
+                final boolean good = ok;
+                runOnUiThread(() -> {
+                    if (isDestroyed()) return;
+                    busy.setVisibility(View.GONE);
+                    Util.toast(this, good ? "Guardado en Descargas/Apps" : "No se pudo extraer el APK");
+                    invalidate();
+                    startScan(true);
+                });
+            }).start();
+        });
+    }
+
     // ---- Content ----
 
     private String title() {
@@ -232,6 +349,7 @@ public class ArchiveActivity extends Activity {
             case ANALYSIS: return "Análisis de almacenamiento";
             case TRASH: return "Papelera de reciclaje";
             case RECENT: return "Nuevos archivos";
+            case APPS: return "Aplicaciones";
             default: return "Archivador";
         }
     }
@@ -277,6 +395,32 @@ public class ArchiveActivity extends Activity {
                 break;
             }
             case ANALYSIS: buildAnalysis(s); break;
+            case APPS: {
+                List<AppItem> apps = appList;
+                if (apps == null) { loadApps(); emptyText = "Cargando aplicaciones…"; break; }
+                List<AppItem> shown = new ArrayList<>();
+                for (AppItem a : apps) {
+                    if (a.system && !showSystem) continue;
+                    if (!q.isEmpty() && !a.label.toLowerCase(Locale.ROOT).contains(q)) continue;
+                    shown.add(a);
+                }
+                items.add("Apps instaladas (" + shown.size() + ")" + (showSystem ? "" : " · sin las del sistema"));
+                items.addAll(shown);
+                if (s != null) {
+                    List<Entry> apks = new ArrayList<>();
+                    for (Entry e : s.cat.get(APP)) {
+                        if (!e.f.exists()) continue;
+                        if (!q.isEmpty() && !e.f.getName().toLowerCase(Locale.ROOT).contains(q)) continue;
+                        apks.add(e);
+                    }
+                    apks.sort((x, y) -> Long.compare(y.time, x.time));
+                    if (!apks.isEmpty()) {
+                        items.add("Archivos APK (" + apks.size() + ")");
+                        items.addAll(apks);
+                    }
+                }
+                break;
+            }
             case TRASH: {
                 File[] all = Store.TRASH.listFiles();
                 List<File> files = new ArrayList<>();
@@ -339,7 +483,7 @@ public class ArchiveActivity extends Activity {
                 tile(CAT_ICONS[AUD], CAT_COLORS[AUD], "Audio", detail(AUD), () -> go(CATEGORY, ROOT, AUD)),
                 tile(CAT_ICONS[VID], CAT_COLORS[VID], "Videos", detail(VID), () -> go(CATEGORY, ROOT, VID)),
                 tile(CAT_ICONS[DOC], CAT_COLORS[DOC], "Documentos", detail(DOC), () -> go(CATEGORY, ROOT, DOC)),
-                tile(CAT_ICONS[APP], CAT_COLORS[APP], "Aplicaciones", detail(APP), () -> go(CATEGORY, ROOT, APP)),
+                tile(CAT_ICONS[APP], CAT_COLORS[APP], "Aplicaciones", appsDetail(), () -> go(APPS, ROOT, 0)),
                 tile(R.drawable.ic_recent, 0xFF607D8B, "Nuevos archivos", recent, () -> go(RECENT, ROOT, 0)),
                 tile(R.drawable.ic_trash, 0xFF78909C, "Papelera de reciclaje", trashCount == 0 ? "0 B" : size(trashSize) + " (" + trashCount + ")",
                         () -> go(TRASH, ROOT, 0)),
@@ -353,6 +497,15 @@ public class ArchiveActivity extends Activity {
             }
             items.add(row);
         }
+    }
+
+    private String appsDetail() {
+        int n = 0;
+        try {
+            for (android.content.pm.ApplicationInfo ai : getPackageManager().getInstalledApplications(0))
+                if ((ai.flags & android.content.pm.ApplicationInfo.FLAG_SYSTEM) == 0) n++;
+        } catch (RuntimeException ignored) { }
+        return n + " apps";
     }
 
     private View tile(int icon, int color, String name, String detail, Runnable run) {
@@ -438,7 +591,7 @@ public class ArchiveActivity extends Activity {
             name.setPadding(dp(14), 0, 0, 0);
             line.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
             line.addView(Ui.text(this, size(s.size[c]) + "  (" + s.count[c] + ")", 14, GREY, Gravity.END));
-            if (c != OTH) line.setOnClickListener(v -> go(CATEGORY, ROOT, cc));
+            if (c != OTH) line.setOnClickListener(v -> { if (cc == APP) go(APPS, ROOT, 0); else go(CATEGORY, ROOT, cc); });
             items.add(line);
         }
         if (rest > 0) {
@@ -486,7 +639,12 @@ public class ArchiveActivity extends Activity {
                     Util.toast(this, "Actualizando…");
                 }), dp(52), dp(52));
             }
-            if (screen == FOLDER || screen == CATEGORY || screen == RECENT || screen == TRASH)
+            if (screen == APPS) actions.addView(Ui.icon(this, R.drawable.ic_more, () -> {
+                showSystem = !showSystem;
+                Util.toast(this, showSystem ? "Mostrando también las apps del sistema" : "Ocultando las apps del sistema");
+                reload();
+            }), dp(52), dp(52));
+            if (screen == FOLDER || screen == CATEGORY || screen == RECENT || screen == TRASH || screen == APPS)
                 actions.addView(Ui.icon(this, R.drawable.ic_search, () ->
                         Util.ask(this, "Buscar", query, s -> { query = s; reload(); })), dp(52), dp(52));
             if (screen == FOLDER) actions.addView(Ui.icon(this, R.drawable.ic_add, this::addMenu), dp(52), dp(52));

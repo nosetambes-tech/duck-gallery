@@ -41,7 +41,8 @@ public class ViewerActivity extends Activity {
         super.onCreate(state);
         file = new File(state != null ? state.getString("path") : getIntent().getStringExtra("path"));
         vault = Vault.inVault(file);
-        if (vault) getWindow().setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE);
+        // Videos play on a separate surface that freezes or goes black on some phones when the window is secure.
+        if (vault && !Util.isVideo(file)) getWindow().setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setFitsSystemWindows(true);
@@ -56,6 +57,10 @@ public class ViewerActivity extends Activity {
         controls.setAnchorView(video);
         video.setMediaController(controls);
         video.setOnPreparedListener(p -> video.start());
+        video.setOnErrorListener((p, what, extra) -> {
+            Util.toast(this, "No se pudo reproducir este video");
+            return true;
+        });
 
         // Swipe left/right to change photo.
         GestureDetector g = new GestureDetector(this, new GestureDetector.SimpleOnGestureListener() {
@@ -157,6 +162,10 @@ public class ViewerActivity extends Activity {
 
     private void show() {
         boolean isVideo = Util.isVideo(file);
+        if (vault) {
+            if (isVideo) getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
+            else getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        }
         video.stopPlayback();
         video.setVisibility(isVideo ? View.VISIBLE : View.GONE);
         image.setVisibility(isVideo ? View.GONE : View.VISIBLE);

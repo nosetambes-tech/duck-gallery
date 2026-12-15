@@ -72,8 +72,8 @@ public class VaultActivity extends Activity {
         scroll.setFillViewport(true);
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
-        col.setGravity(Gravity.CENTER_HORIZONTAL);
-        col.setPadding(dp(20), dp(80), dp(20), dp(24));
+        col.setGravity(Gravity.CENTER);
+        col.setPadding(dp(20), dp(64), dp(20), dp(24));
         ImageView lock = new ImageView(this);
         lock.setImageResource(R.drawable.ic_lock);
         lock.setColorFilter(Color.WHITE);
@@ -185,8 +185,9 @@ public class VaultActivity extends Activity {
         e.setTextColor(Look.text());
         e.setGravity(Gravity.CENTER);
         e.setTextSize(20);
+        e.setPadding(dp(8), dp(10), dp(8), dp(10));
         e.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Ui.BLUE));
-        box.addView(e, new LinearLayout.LayoutParams(dp(280), -2));
+        box.addView(e, new LinearLayout.LayoutParams(Math.min(dp(280), getResources().getDisplayMetrics().widthPixels - dp(80)), -2));
         Runnable go = () -> { if (e.length() > 0) done.accept(e.getText().toString()); };
         e.setOnEditorActionListener((v, id, ev) -> { go.run(); return true; });
         TextView button = Ui.pill(this, "Continuar", go);
