@@ -6,6 +6,8 @@ import android.content.Context;
 import android.graphics.*;
 import android.media.ExifInterface;
 import android.media.MediaScannerConnection;
+import android.media.ThumbnailUtils;
+import android.provider.MediaStore;
 import android.os.Environment;
 import android.text.InputType;
 import android.widget.*;
@@ -19,11 +21,19 @@ final class Util {
     interface TextAction { void run(String text); }
     interface FolderAction { void run(File folder); }
 
-    static boolean isImage(File f) {
+    private static boolean ends(File f, String... exts) {
         String n = f.getName().toLowerCase(Locale.ROOT);
-        return f.isFile() && !n.startsWith(".") && (n.endsWith(".jpg") || n.endsWith(".jpeg")
-                || n.endsWith(".png") || n.endsWith(".webp") || n.endsWith(".gif")
-                || n.endsWith(".bmp") || n.endsWith(".heic") || n.endsWith(".heif"));
+        for (String e : exts) if (n.endsWith(e)) return true;
+        return false;
+    }
+
+    static boolean isVideo(File f) { return ends(f, ".mp4", ".mkv", ".webm", ".3gp", ".mov", ".avi"); }
+    static boolean isGif(File f) { return ends(f, ".gif"); }
+
+    /** A photo, GIF or video. */
+    static boolean isMedia(File f) {
+        return f.isFile() && !f.getName().startsWith(".") && (isVideo(f)
+                || ends(f, ".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp", ".heic", ".heif"));
     }
 
     static List<File> folders(File dir) {
@@ -35,10 +45,10 @@ final class Util {
         return out;
     }
 
-    static List<File> images(File dir) {
+    static List<File> media(File dir) {
         List<File> out = new ArrayList<>();
         File[] all = dir.listFiles();
-        if (all != null) for (File f : all) if (isImage(f)) out.add(f);
+        if (all != null) for (File f : all) if (isMedia(f)) out.add(f);
         out.sort((a, b) -> Long.compare(b.lastModified(), a.lastModified()));
         return out;
     }
@@ -76,20 +86,32 @@ final class Util {
         List<File> changed = new ArrayList<>(old);
         collect(target, changed);
         scan(c, changed.toArray(new File[0]));
+        Store.moved(src, target);
         return true;
     }
 
-    /** Deletes images and the folders left empty. Other kinds of files are kept. */
-    static void delete(Context c, File f) {
+    /** Sends photos and videos to the trash and removes the folders left empty. */
+    static int delete(Context c, Collection<File> items) {
+        List<File> files = new ArrayList<>(), dirs = new ArrayList<>();
+        for (File f : items) gather(f, files, dirs);
+        int failed = Store.trash(c, files);
+        for (File d : dirs) d.delete(); // only succeeds when empty
+        return failed;
+    }
+
+    private static void gather(File f, List<File> files, List<File> dirs) {
         if (f.isDirectory()) {
             File[] all = f.listFiles();
             if (all != null) for (File child : all)
-                if (child.isDirectory() || isImage(child)) delete(c, child);
-            f.delete();
-        } else if (f.delete()) scan(c, f);
+                if (child.isDirectory() || isMedia(child)) gather(child, files, dirs);
+            dirs.add(f); // children first
+        } else files.add(f);
     }
 
+    @SuppressWarnings("deprecation")
     static Bitmap load(File f, int maxSide) {
+        if (isVideo(f)) return ThumbnailUtils.createVideoThumbnail(f.getPath(),
+                MediaStore.Images.Thumbnails.MINI_KIND);
         BitmapFactory.Options o = new BitmapFactory.Options();
         o.inJustDecodeBounds = true;
         BitmapFactory.decodeFile(f.getPath(), o);
