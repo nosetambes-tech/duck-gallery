@@ -717,7 +717,7 @@ public class MainActivity extends Activity {
         boolean folders = false;
         for (File f : selected) if (f.isDirectory()) folders = true;
         if (!folders) action("Enviar", R.drawable.ic_send, this::share);
-        action("Mover", R.drawable.ic_move, () -> Util.pickFolder(this, Util.ROOT, dest -> {
+        action("Mover", R.drawable.ic_move, () -> MovePicker.show(this, selected, dest -> {
             int failed = 0;
             for (File f : selected) if (!Util.move(this, f, dest)) failed++;
             if (failed > 0) Util.toast(this, "No se pudieron mover: " + failed);

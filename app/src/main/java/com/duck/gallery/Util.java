@@ -255,28 +255,4 @@ final class Util {
         t.setGravity(Gravity.CENTER);
         return t;
     }
-
-    /** Folder browser used to choose where to move things. */
-    static void pickFolder(Activity a, File dir, FolderAction action) {
-        ALBUMS.mkdirs();
-        List<File> subs = folders(dir);
-        List<String> names = new ArrayList<>();
-        boolean atRoot = dir.equals(ROOT);
-        if (!atRoot) names.add("⬅ Atrás");
-        for (File f : subs) names.add("📁 " + f.getName());
-        String title = atRoot ? "Mover a…" : dir.getName();
-        AlertDialog.Builder b = new AlertDialog.Builder(a).setTitle(title)
-                .setItems(names.toArray(new String[0]), (d, i) -> {
-                    if (!atRoot && i == 0) pickFolder(a, dir.getParentFile(), action);
-                    else pickFolder(a, subs.get(atRoot ? i : i - 1), action);
-                })
-                .setNegativeButton("Cancelar", null)
-                .setNeutralButton("Nuevo álbum", (d, w) -> ask(a, "Nuevo álbum", "", s -> {
-                    File n = new File(dir, s);
-                    if (n.isDirectory() || n.mkdirs()) pickFolder(a, n, action);
-                    else toast(a, "No se pudo crear");
-                }));
-        if (!atRoot) b.setPositiveButton("Mover aquí", (d, w) -> action.run(dir));
-        b.show();
-    }
 }

@@ -83,7 +83,7 @@ public class ViewerActivity extends Activity {
         });
         if (!Util.isVideo(file) && !Util.isGif(file)) add("Editar", R.drawable.ic_edit, () ->
                 startActivityForResult(new Intent(this, EditorActivity.class).putExtra("path", file.getPath()), 1));
-        add("Mover", R.drawable.ic_move, () -> Util.pickFolder(this, Util.ROOT, dest -> {
+        add("Mover", R.drawable.ic_move, () -> MovePicker.show(this, Collections.singletonList(file), dest -> {
             if (Util.move(this, file, dest)) finish();
             else Util.toast(this, "No se pudo mover");
         }));
