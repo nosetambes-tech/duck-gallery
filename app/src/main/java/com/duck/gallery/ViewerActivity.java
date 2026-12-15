@@ -3,6 +3,7 @@ package com.duck.gallery;
 import android.app.Activity;
 import android.content.Intent;
 import android.graphics.Bitmap;
+import android.graphics.Color;
 import android.graphics.ImageDecoder;
 import android.graphics.drawable.AnimatedImageDrawable;
 import android.graphics.drawable.Drawable;
@@ -24,7 +25,12 @@ public class ViewerActivity extends Activity {
     private VideoView video;
     private LinearLayout bar;
     private List<File> order;
-    private boolean vault, child;
+    private boolean vault, child, seeking, wasPlaying;
+    private MediaController controls;
+    private View touch;
+    private TextView seekLabel;
+    private float downX;
+    private int seekFrom;
 
     // Decoding happens off the main thread, with the neighbours loaded ahead of time.
     private final LruCache<String, Bitmap> cache =
@@ -52,8 +58,18 @@ public class ViewerActivity extends Activity {
         video = new VideoView(this);
         stage.addView(image, -1, -1);
         stage.addView(video, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
+        touch = new View(this);
+        stage.addView(touch, -1, -1);
+        seekLabel = new TextView(this);
+        seekLabel.setTextColor(Color.WHITE);
+        seekLabel.setTextSize(28);
+        seekLabel.setGravity(Gravity.CENTER);
+        seekLabel.setBackground(Ui.round(this, 0xAA000000, 18));
+        seekLabel.setPadding(Ui.dp(this, 20), Ui.dp(this, 10), Ui.dp(this, 20), Ui.dp(this, 10));
+        seekLabel.setVisibility(View.GONE);
+        stage.addView(seekLabel, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
         root.addView(stage, new LinearLayout.LayoutParams(-1, 0, 1));
-        MediaController controls = new MediaController(this);
+        controls = new MediaController(this);
         controls.setAnchorView(video);
         video.setMediaController(controls);
         video.setOnPreparedListener(p -> video.start());
@@ -71,6 +87,49 @@ public class ViewerActivity extends Activity {
             }
         });
         image.setOnTouchListener((v, e) -> g.onTouchEvent(e));
+
+        // Videos: swipe to change, tap for the controls, hold and slide to go forward or back.
+        GestureDetector vg = new GestureDetector(this, new GestureDetector.SimpleOnGestureListener() {
+            @Override public boolean onDown(MotionEvent e) { return true; }
+            @Override public boolean onSingleTapUp(MotionEvent e) {
+                if (controls.isShowing()) controls.hide(); else controls.show();
+                return true;
+            }
+            @Override public boolean onFling(MotionEvent a, MotionEvent b, float vx, float vy) {
+                if (Math.abs(vx) > Math.abs(vy)) step(vx < 0 ? 1 : -1);
+                return true;
+            }
+            @Override public void onLongPress(MotionEvent e) {
+                seeking = true;
+                seekFrom = video.getCurrentPosition();
+                wasPlaying = video.isPlaying();
+                if (wasPlaying) video.pause();
+                seekLabel.setVisibility(View.VISIBLE);
+                seekLabel.setText(clock(seekFrom) + " / " + clock(video.getDuration()));
+                touch.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+            }
+        });
+        touch.setOnTouchListener((v, e) -> {
+            if (e.getActionMasked() == MotionEvent.ACTION_DOWN) downX = e.getX();
+            boolean r = vg.onTouchEvent(e);
+            if (seeking) {
+                int dur = Math.max(1, video.getDuration());
+                int action = e.getActionMasked();
+                if (action == MotionEvent.ACTION_MOVE || action == MotionEvent.ACTION_UP) {
+                    // a full width of the screen is up to 90 seconds
+                    float span = Math.min(dur, 90_000);
+                    int to = (int) Math.max(0, Math.min(dur, seekFrom + (e.getX() - downX) / Math.max(1, v.getWidth()) * span));
+                    seekLabel.setText(clock(to) + " / " + clock(dur));
+                    if (action == MotionEvent.ACTION_UP) video.seekTo(to);
+                }
+                if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                    seeking = false;
+                    seekLabel.setVisibility(View.GONE);
+                    if (wasPlaying) video.start();
+                }
+            }
+            return true;
+        });
 
         bar = new LinearLayout(this);
         root.addView(bar);
@@ -102,11 +161,6 @@ public class ViewerActivity extends Activity {
 
     private void buttons() {
         bar.removeAllViews();
-        if (Util.isVideo(file)) {
-            // Videos can't be swiped over the player, so they get arrows.
-            add("Anterior", R.drawable.ic_back, () -> step(-1));
-            add("Siguiente", R.drawable.ic_video, () -> step(1));
-        }
         if (vault) {
             add("Sacar", R.drawable.ic_restore, () -> {
                 Vault.restore(this, Collections.singletonList(file));
@@ -163,8 +217,17 @@ public class ViewerActivity extends Activity {
         bar.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
     }
 
+    private static String clock(int ms) {
+        int s = Math.max(0, ms) / 1000;
+        return String.format(java.util.Locale.US, "%d:%02d", s / 60, s % 60);
+    }
+
     private void show() {
         boolean isVideo = Util.isVideo(file);
+        seeking = false;
+        seekLabel.setVisibility(View.GONE);
+        touch.setVisibility(isVideo ? View.VISIBLE : View.GONE);
+        if (controls != null && !isVideo) controls.hide();
         if (vault) {
             if (isVideo) getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
             else getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
