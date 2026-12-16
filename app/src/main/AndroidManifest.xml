@@ -21,6 +21,7 @@
             android:windowSoftInputMode="adjustResize"/>
         <activity android:name=".ArchiveActivity"
             android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout"/>
+        <activity android:name=".ArchiveViewActivity" android:exported="false"/>
         <receiver android:name=".NoteAlarm" android:exported="false"/>
         <provider android:name=".ArchiveProvider" android:authorities="com.duck.gallery.archive"
             android:exported="false" android:grantUriPermissions="true"/>

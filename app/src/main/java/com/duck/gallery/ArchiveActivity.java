@@ -27,11 +27,11 @@ public class ArchiveActivity extends Activity {
     static final File ROOT = Util.ROOT;
     private static final int PICK = 7;
     private static final int HOME = 0, FOLDER = 1, CATEGORY = 2, ANALYSIS = 3, TRASH = 4, RECENT = 5, APPS = 6;
-    private static final int IMG = 0, AUD = 1, VID = 2, DOC = 3, APP = 4, OTH = 5;
+    static final int IMG = 0, AUD = 1, VID = 2, DOC = 3, APP = 4, OTH = 5;
     private static final String[] CAT_NAMES = {"Imágenes", "Audio", "Videos", "Documentos", "Aplicaciones", "Otros"};
-    private static final int[] CAT_ICONS = {R.drawable.ic_photos, R.drawable.ic_audio, R.drawable.ic_video,
+    static final int[] CAT_ICONS = {R.drawable.ic_photos, R.drawable.ic_audio, R.drawable.ic_video,
             R.drawable.ic_note, R.drawable.ic_android, R.drawable.ic_file};
-    private static final int[] CAT_COLORS = {0xFF8E44C8, 0xFF1F9E8F, 0xFFE0434B, 0xFF2F7DE1, 0xFF7CB342, 0xFF8E8E93};
+    static final int[] CAT_COLORS = {0xFF8E44C8, 0xFF1F9E8F, 0xFFE0434B, 0xFF2F7DE1, 0xFF7CB342, 0xFF8E8E93};
     private static final int GREY = 0xFF999999;
 
     // ---- Whole-storage scan (shared, so coming back is instant) ----
@@ -67,7 +67,7 @@ public class ArchiveActivity extends Activity {
     private static volatile long scanAt;
     private static boolean scanning;
 
-    private static int classify(String name) {
+    static int classify(String name) {
         int dot = name.lastIndexOf('.');
         String e = dot < 0 ? "" : name.substring(dot + 1).toLowerCase(Locale.ROOT);
         switch (e) {
@@ -538,9 +538,9 @@ public class ArchiveActivity extends Activity {
                     if (!q.isEmpty() && !f.getName().toLowerCase(Locale.ROOT).contains(q)) continue;
                     (f.isDirectory() ? folders : files).add(f);
                 }
-                Comparator<File> byName = (a, b) -> a.getName().compareToIgnoreCase(b.getName());
-                folders.sort(byName);
-                files.sort(byName);
+                Comparator<File> order = sorter();
+                folders.sort(order);
+                files.sort(order);
                 items.addAll(folders);
                 items.addAll(files);
                 emptyText = !q.isEmpty() ? "Nada coincide con la búsqueda"
@@ -820,6 +820,7 @@ public class ArchiveActivity extends Activity {
             if (screen == FOLDER || screen == CATEGORY || screen == RECENT || screen == TRASH || screen == APPS)
                 actions.addView(Ui.icon(this, R.drawable.ic_search, () ->
                         Util.ask(this, "Buscar", query, s -> { query = s; reload(); })), dp(52), dp(52));
+            if (screen == FOLDER) actions.addView(Ui.icon(this, R.drawable.ic_sort, this::sortMenu), dp(52), dp(52));
             if (screen == FOLDER) actions.addView(Ui.icon(this, R.drawable.ic_add, this::addMenu), dp(52), dp(52));
             if (screen == TRASH && !items.isEmpty()) {
                 TextView clear = Ui.text(this, "Vaciar", 16, Ui.BLUE, Gravity.CENTER);
@@ -888,7 +889,17 @@ public class ArchiveActivity extends Activity {
         if (h.lineBg != lineColor) { h.line.setBackground(Ui.round(this, lineColor, 18)); h.lineBg = lineColor; }
         int c = categoryOf(f);
         boolean visual = c == IMG || c == VID;
-        if (visual) {
+        android.graphics.drawable.Drawable badge = f.isFile() ? Archives.badge(this, f.getName()) : null;
+        if (badge != null) {
+            h.icon.setTag(null);
+            h.icon.setColorFilter(null);
+            h.icon.setClipToOutline(false);
+            h.icon.setPadding(0, 0, 0, 0);
+            h.icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            h.icon.setBackground(null);
+            h.iconBg = 0;
+            h.icon.setImageDrawable(badge);
+        } else if (visual) {
             h.icon.setColorFilter(null);
             h.icon.setPadding(0, 0, 0, 0);
             h.icon.setScaleType(ImageView.ScaleType.CENTER_CROP);
@@ -935,6 +946,8 @@ public class ArchiveActivity extends Activity {
             query = "";
             reload();
             list.setSelection(0);
+        } else if (screen != TRASH && Archives.isArchive(f)) {
+            startActivity(new Intent(this, ArchiveViewActivity.class).putExtra("path", f.getPath()));
         } else open(f);
     }
 
@@ -1043,7 +1056,18 @@ public class ArchiveActivity extends Activity {
 
     private void buttons() {
         bar.removeAllViews();
-        bar.setVisibility(selecting ? View.VISIBLE : View.GONE);
+        boolean paste = !selecting && screen == FOLDER && !FileOps.clip.isEmpty();
+        bar.setVisibility(selecting || paste ? View.VISIBLE : View.GONE);
+        if (paste) {
+            int n = FileOps.clip.size();
+            always("Pegar (" + n + ")", R.drawable.ic_paste, () -> FileOps.paste(this, dir, () -> {
+                invalidate();
+                startScan(true);
+                reload();
+            }));
+            always("Descartar", R.drawable.ic_close, () -> { FileOps.clear(); reload(); });
+            return;
+        }
         if (!selecting) return;
         if (screen == TRASH) {
             action("Restaurar", R.drawable.ic_restore, () -> {
@@ -1062,6 +1086,103 @@ public class ArchiveActivity extends Activity {
         action("Mover", R.drawable.ic_move, this::move);
         if (picked.size() == 1) action("Renombrar", R.drawable.ic_edit, this::rename);
         action("Borrar", R.drawable.ic_trash, this::delete);
+        action("Más", R.drawable.ic_more, this::moreMenu);
+    }
+
+    private void always(String name, int icon, Runnable run) {
+        TextView t = Ui.text(this, name, 13, Look.text(), Gravity.CENTER);
+        t.setCompoundDrawablesWithIntrinsicBounds(0, icon, 0, 0);
+        t.setCompoundDrawableTintList(android.content.res.ColorStateList.valueOf(Look.text()));
+        t.setPadding(0, dp(8), 0, dp(4));
+        t.setOnClickListener(v -> run.run());
+        bar.addView(t, new LinearLayout.LayoutParams(0, -1, 1));
+    }
+
+    // ---- Copy, compress, extract, properties, sort (the archive module) ----
+
+    private void moreMenu() {
+        List<File> sel = new ArrayList<>(picked);
+        boolean one = sel.size() == 1 && Archives.isArchive(sel.get(0));
+        Ui.Menu m = new Ui.Menu(this).title(sel.size() + (sel.size() == 1 ? " seleccionado" : " seleccionados"));
+        m.add("Copiar", R.drawable.ic_copy, () -> { FileOps.set(sel, false); done(false); Util.toast(this, "Copiado: abre la carpeta de destino y toca Pegar"); });
+        m.add("Cortar", R.drawable.ic_cut, () -> {
+            if (refuseLocked()) return;
+            FileOps.set(sel, true);
+            done(false);
+            Util.toast(this, "Cortado: abre la carpeta de destino y toca Pegar");
+        });
+        m.add("Comprimir", R.drawable.ic_archive, () -> ArchiveDialogs.compress(this, sel, parentOf(sel.get(0)), () -> done(true)));
+        if (one) {
+            File arc = sel.get(0);
+            m.line();
+            m.add("Extraer aquí", R.drawable.ic_extract, () -> ArchiveDialogs.extract(this, arc, null, arc.getParentFile(), false, () -> done(true)));
+            m.add("Extraer en carpeta «" + Archives.baseName(arc.getName()) + "»", R.drawable.ic_folder,
+                    () -> ArchiveDialogs.extract(this, arc, null, arc.getParentFile(), true, () -> done(true)));
+            m.add("Extraer en…", R.drawable.ic_move, () -> Pick.folder(this, arc.getParentFile(), "Extraer aquí",
+                    f -> ArchiveDialogs.extract(this, arc, null, f, false, () -> done(true))));
+            m.add("Comprobar integridad", R.drawable.ic_check, () -> ArchiveDialogs.test(this, arc));
+        }
+        m.line();
+        m.add("Seleccionar todo", R.drawable.ic_selectall, () -> {
+            for (Object o : items) {
+                File f = o instanceof Entry ? ((Entry) o).f : o instanceof File ? (File) o : null;
+                if (f != null) picked.add(f);
+            }
+            header = null;
+            buttons();
+            adapter.notifyDataSetChanged();
+        });
+        m.add("Propiedades", R.drawable.ic_info, () -> ArchiveDialogs.properties(this, sel));
+        m.show();
+    }
+
+    private File parentOf(File f) {
+        File p = f.getParentFile();
+        return p != null && p.canWrite() ? p : ROOT;
+    }
+
+    private void done(boolean rescan) {
+        selecting = false;
+        picked.clear();
+        if (rescan) { invalidate(); startScan(true); }
+        reload();
+    }
+
+    private int sortKey() { return getSharedPreferences("archive", MODE_PRIVATE).getInt("sort", 0); }
+    private boolean sortDesc() { return getSharedPreferences("archive", MODE_PRIVATE).getBoolean("desc", false); }
+
+    private Comparator<File> sorter() {
+        int key = sortKey();
+        boolean desc = sortDesc();
+        Comparator<File> by;
+        switch (key) {
+            case 1: by = (a, b) -> Long.compare(a.length(), b.length()); break;
+            case 2: by = (a, b) -> Long.compare(a.lastModified(), b.lastModified()); break;
+            case 3: by = (a, b) -> {
+                int c = ext(a).compareTo(ext(b));
+                return c != 0 ? c : a.getName().compareToIgnoreCase(b.getName());
+            }; break;
+            default: by = (a, b) -> a.getName().compareToIgnoreCase(b.getName());
+        }
+        return desc ? by.reversed() : by;
+    }
+
+    private void sortMenu() {
+        String[] names = {"Nombre", "Tamaño", "Fecha", "Tipo"};
+        Ui.Menu m = new Ui.Menu(this).title("Ordenar por");
+        for (int i = 0; i < names.length; i++) {
+            final int k = i;
+            m.add(names[i], R.drawable.ic_sort, sortKey() == i, () -> {
+                getSharedPreferences("archive", MODE_PRIVATE).edit().putInt("sort", k).apply();
+                reload();
+            });
+        }
+        m.line();
+        m.add("Orden descendente", R.drawable.ic_sort, sortDesc(), () -> {
+            getSharedPreferences("archive", MODE_PRIVATE).edit().putBoolean("desc", !sortDesc()).apply();
+            reload();
+        });
+        m.show();
     }
 
     /** Drops files that were moved, renamed or deleted from the cached lists, so the screen is right before the rescan ends. */

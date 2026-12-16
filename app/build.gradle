@@ -19,4 +19,19 @@ android {
         versionCode((System.getenv('GITHUB_RUN_NUMBER') ?: '1') as int)
         versionName '1.0'
     }
+    packaging {
+        resources {
+            excludes += ['META-INF/LICENSE*', 'META-INF/NOTICE*', 'META-INF/DEPENDENCIES', 'META-INF/INDEX.LIST',
+                    'META-INF/*.kotlin_module', 'META-INF/versions/**', 'META-INF/MANIFEST.MF']
+        }
+    }
+}
+
+dependencies {
+    // Compressed files: each format uses a library with a permissive license.
+    implementation 'net.lingala.zip4j:zip4j:2.11.5'                  // ZIP (Apache 2.0): AES / ZipCrypto
+    implementation 'org.apache.commons:commons-compress:1.21'        // 7Z, TAR, GZ (Apache 2.0)
+    implementation 'org.tukaani:xz:1.9'                              // XZ / LZMA (public domain)
+    implementation 'com.github.junrar:junrar:7.5.7'                  // RAR extraction (UnRAR-based license, free for extraction)
+    implementation 'org.slf4j:slf4j-nop:1.7.36'
 }
