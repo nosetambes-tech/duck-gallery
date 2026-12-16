@@ -979,21 +979,28 @@ public class ArchiveActivity extends Activity {
         for (Entry e : top) if (e.f.exists()) items.add(e);
     }
 
+    private String crumb() {
+        if (dir.equals(ROOT)) return "Almacenamiento";
+        String r = dir.getPath();
+        if (r.startsWith(ROOT.getPath())) return "Almacenamiento" + r.substring(ROOT.getPath().length()).replace("/", "  ›  ");
+        return r.replace("/", "  ›  ");
+    }
+
     private View headerView() {
         if (screen == HOME && !selecting) return homeHeader();
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         String text = selecting ? picked.size() + (picked.size() == 1 ? " seleccionado" : " seleccionados") : title();
-        TextView t = Ui.text(this, text, text.length() > 18 ? 26 : 34, Look.text(), Gravity.CENTER);
-        t.setMaxLines(2);
-        t.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        t.setPadding(dp(24), 0, dp(24), 0);
-        box.addView(t, new LinearLayout.LayoutParams(-1, dp(screen == HOME ? 120 : 150)));
         LinearLayout actions = new LinearLayout(this);
         actions.setGravity(Gravity.CENTER_VERTICAL);
-        actions.setPadding(dp(8), 0, dp(8), 0);
+        actions.setPadding(dp(8), dp(30), dp(8), dp(4));
         actions.addView(Ui.icon(this, R.drawable.ic_back, this::back), dp(52), dp(52));
-        actions.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
+        TextView t = Ui.text(this, text, 24, Look.text(), Gravity.START);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setMaxLines(1);
+        t.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+        t.setPadding(dp(6), 0, dp(6), 0);
+        actions.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
         if (selecting) {
             TextView cancel = Ui.text(this, "Cancelar", 17, Look.text(), Gravity.CENTER);
             cancel.setTypeface(Typeface.DEFAULT_BOLD);
@@ -1029,7 +1036,14 @@ public class ArchiveActivity extends Activity {
                 actions.addView(clear);
             }
         }
-        box.addView(actions, new LinearLayout.LayoutParams(-1, dp(56)));
+        box.addView(actions, new LinearLayout.LayoutParams(-1, dp(86)));
+        if (screen == FOLDER && !selecting) {
+            TextView crumbs = Ui.text(this, crumb(), 13, GREY, Gravity.START);
+            crumbs.setSingleLine(true);
+            crumbs.setEllipsize(android.text.TextUtils.TruncateAt.START);
+            crumbs.setPadding(dp(26), 0, dp(20), dp(8));
+            box.addView(crumbs);
+        }
         if (!query.isEmpty() && !selecting) {
             TextView clear = Ui.text(this, "✕  Quitar búsqueda: " + query, 14, Ui.BLUE, Gravity.CENTER);
             clear.setPadding(0, dp(10), 0, dp(10));

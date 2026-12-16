@@ -61,7 +61,7 @@ public class MainActivity extends Activity {
     private boolean reordering;
     private List<File> shownAlbums = new ArrayList<>();
     private LinearLayout bar, compact;
-    private View compactMore, compactCancel;
+    private View compactMore, compactCancel, compactRefresh;
     private TextView compactTitle;
 
     @Override protected void onCreate(Bundle state) {
@@ -118,6 +118,8 @@ public class MainActivity extends Activity {
         compactTitle = text("", 18, Gravity.START);
         compactTitle.setTypeface(Typeface.DEFAULT_BOLD);
         compact.addView(compactTitle, new LinearLayout.LayoutParams(0, -2, 1));
+        compactRefresh = icon(R.drawable.ic_restore, this::refreshAll);
+        compact.addView(compactRefresh, dp(52), dp(52));
         compactMore = icon(R.drawable.ic_more, this::overflow);
         compact.addView(compactMore, dp(52), dp(52));
         compactCancel = cancelButton();
@@ -318,6 +320,7 @@ public class MainActivity extends Activity {
         if (!rows.isEmpty() && rows.get(0).header) rows.get(0).view = null; // header is rebuilt once per change
         compactTitle.setText(selecting ? count() : title());
         compactMore.setVisibility(selecting ? View.GONE : View.VISIBLE);
+        compactRefresh.setVisibility(selecting ? View.GONE : View.VISIBLE);
         compactCancel.setVisibility(selecting ? View.VISIBLE : View.GONE);
         buttons();
         adapter.notifyDataSetChanged();
@@ -1220,6 +1223,14 @@ public class MainActivity extends Activity {
         return box;
     }
 
+    /** Looks for new photos and videos: walks the folders instead of trusting the media index. */
+    private void refreshAll() {
+        Library.stale = true;
+        Library.exact = true;
+        Util.toast(this, "Buscando fotos nuevas…");
+        reload();
+    }
+
     private View headerView() {
         if (selecting) return selectionHeader();
         if (dir != null) return albumHeader();
@@ -1232,6 +1243,7 @@ public class MainActivity extends Activity {
         if (screen != NONE) actions.addView(icon(R.drawable.ic_back, this::back), dp(52), dp(52));
         actions.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
         if (allowed()) {
+            if (screen == NONE) actions.addView(icon(R.drawable.ic_restore, this::refreshAll), dp(52), dp(52));
             if (screen == NONE && tab == ALBUMS) {
                 actions.addView(icon(R.drawable.ic_search, () ->
                         Util.ask(this, "Buscar álbum", query, s -> { query = s; build(); })), dp(52), dp(52));
