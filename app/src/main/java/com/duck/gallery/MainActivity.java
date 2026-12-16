@@ -31,7 +31,7 @@ public class MainActivity extends Activity {
     private static final int NONE = 0, VIDEOS = 1, FAVORITES = 2, RECENT = 3, TRASH = 4,
             SETTINGS = 5, DUPLICATES = 6;
     private static final int ALL = 0, IMAGES = 1, ONLY_VIDEOS = 2, GIFS = 3;
-    private static final int BLUE = 0xFF4A9BFF, NOTES = 99, ARCHIVE = 98;
+    private static final int BLUE = 0xFF4A9BFF, NOTES = 99, ARCHIVE = 98, CLEAN = 97;
 
     private static final class Row {
         String label;          // section title
@@ -723,6 +723,20 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** "Limpiar": pick an album, then go through its photos swiping to keep or delete. */
+    private void chooseCleanAlbum() {
+        List<File> albums = new ArrayList<>();
+        for (File d : library.albums()) if (library.info(d) != null && library.info(d).direct > 0) albums.add(d);
+        if (albums.isEmpty()) { Util.toast(this, "No hay álbumes con fotos"); return; }
+        String[] names = new String[albums.size()];
+        for (int i = 0; i < names.length; i++)
+            names[i] = albums.get(i).getName() + "   (" + library.info(albums.get(i)).direct + ")";
+        new android.app.AlertDialog.Builder(this).setTitle("Elige un álbum para limpiar")
+                .setItems(names, (d, i) -> startActivity(new Intent(this, SwipeCleanActivity.class)
+                        .putExtra("dir", albums.get(i).getPath())))
+                .setNegativeButton("Cancelar", null).show();
+    }
+
     private void menuSheet() {
         Dialog sheet = new Dialog(this);
         sheet.requestWindowFeature(Window.FEATURE_NO_TITLE);
@@ -736,6 +750,7 @@ public class MainActivity extends Activity {
                 {"Favoritos", R.drawable.ic_heart, FAVORITES},
                 {"Recientes", R.drawable.ic_recent, RECENT},
                 {"Papelera", R.drawable.ic_trash, TRASH},
+                {"Limpiar", R.drawable.ic_swipe, CLEAN},
                 {"Notas", R.drawable.ic_note, NOTES},
                 {"Archivador", R.drawable.ic_archive, ARCHIVE},
                 {"Ajustes", R.drawable.ic_settings, SETTINGS}};
@@ -755,7 +770,8 @@ public class MainActivity extends Activity {
             item.addView(t);
             item.setOnClickListener(v -> {
                 sheet.dismiss();
-                if ((Integer) e[2] == NOTES) startActivity(new Intent(this, NotesActivity.class));
+                if ((Integer) e[2] == CLEAN) chooseCleanAlbum();
+                else if ((Integer) e[2] == NOTES) startActivity(new Intent(this, NotesActivity.class));
                 else if ((Integer) e[2] == ARCHIVE) startActivity(new Intent(this, ArchiveActivity.class));
                 else open((Integer) e[2]);
             });

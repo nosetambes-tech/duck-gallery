@@ -21,6 +21,8 @@
             android:windowSoftInputMode="adjustResize"/>
         <activity android:name=".ArchiveActivity"
             android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout"/>
+        <activity android:name=".SwipeCleanActivity" android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout"/>
         <activity android:name=".ArchiveViewActivity" android:exported="false"
             android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout"/>
         <receiver android:name=".NoteAlarm" android:exported="false"/>
