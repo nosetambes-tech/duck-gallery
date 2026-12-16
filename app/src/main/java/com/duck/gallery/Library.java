@@ -23,6 +23,7 @@ final class Library {
 
     static volatile Library cached;
     static volatile boolean stale = true; // something changed on disk since the last scan
+    static volatile boolean exact; // after our own changes the next scan walks the folders instead of trusting the index
     static volatile long at;
 
     final List<Item> raw;
@@ -38,12 +39,42 @@ final class Library {
 
     static Library scan() {
         stale = false;
-        List<Item> items = new ArrayList<>();
-        walk(Util.ROOT, 0, items);
+        boolean walkIt = exact;
+        exact = false;
+        List<Item> items = walkIt ? null : indexed();
+        if (items == null || items.isEmpty()) {
+            items = new ArrayList<>();
+            walk(Util.ROOT, 0, items);
+        }
         items.sort(NEWEST);
         Library l = of(items);
         at = System.currentTimeMillis();
         return l;
+    }
+
+    /** Every photo and video straight from the phone's media index: seconds faster than opening each folder. */
+    private static List<Item> indexed() {
+        android.content.Context c = Index.context();
+        if (c == null) return null;
+        List<Item> out = new ArrayList<>();
+        String prefix = Util.ROOT.getPath() + "/";
+        String where = android.os.Build.VERSION.SDK_INT >= 30
+                ? "media_type IN (1,3) AND is_trashed = 0 AND is_pending = 0" : "media_type IN (1,3)";
+        try (android.database.Cursor cur = c.getContentResolver().query(
+                android.provider.MediaStore.Files.getContentUri("external"),
+                new String[]{"_data", "date_modified"}, where, null, null)) {
+            if (cur == null) return null;
+            while (cur.moveToNext()) {
+                String p = cur.getString(0);
+                if (p == null || !p.startsWith(prefix) || p.contains("/.") || p.contains("/Android/data/")
+                        || p.contains("/Android/obb/")) continue;
+                if (!Util.isMediaName(p.substring(p.lastIndexOf('/') + 1))) continue;
+                out.add(new Item(new File(p), cur.getLong(1) * 1000L));
+            }
+        } catch (RuntimeException e) {
+            return null;
+        }
+        return out;
     }
 
     private static void walk(File dir, int depth, List<Item> out) {

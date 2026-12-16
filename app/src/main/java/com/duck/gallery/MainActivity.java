@@ -68,6 +68,8 @@ public class MainActivity extends Activity {
         Look.apply(this);
         super.onCreate(state);
         watchCrashes();
+        Index.init(this);
+        new Thread(Index::build, "index").start();
         if (state != null) {
             tab = state.getInt("tab");
             screen = state.getInt("screen");

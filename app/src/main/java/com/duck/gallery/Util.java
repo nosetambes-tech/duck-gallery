@@ -83,6 +83,7 @@ final class Util {
 
     static void scan(Context c, File... files) {
         Library.stale = true;
+        Library.exact = true; // the media index may lag behind a change we just made
         String[] paths = new String[files.length];
         for (int i = 0; i < files.length; i++) paths[i] = files[i].getAbsolutePath();
         MediaScannerConnection.scanFile(c.getApplicationContext(), paths, null, null);
@@ -145,6 +146,8 @@ final class Util {
     /** Small picture for grids: at least `side` pixels, 16-bit color for JPEG (half the memory). */
     @SuppressWarnings("deprecation")
     static Bitmap thumb(File f, int side) {
+        Bitmap system = Index.thumb(f, side);
+        if (system != null) return system;
         if (isVideo(f)) return ThumbnailUtils.createVideoThumbnail(f.getPath(),
                 MediaStore.Images.Thumbnails.MINI_KIND);
         BitmapFactory.Options o = new BitmapFactory.Options();

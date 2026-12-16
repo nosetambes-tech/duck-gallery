@@ -13,7 +13,7 @@ final class Thumbs {
                 @Override protected int sizeOf(String k, Bitmap b) { return b.getByteCount(); }
             };
 
-    private static final ExecutorService pool = new ThreadPoolExecutor(4, 4, 0, TimeUnit.SECONDS,
+    private static final ExecutorService pool = new ThreadPoolExecutor(6, 6, 0, TimeUnit.SECONDS,
             new LinkedBlockingDeque<Runnable>() {
                 @Override public boolean offer(Runnable r) { return offerFirst(r); }
             }, r -> {
@@ -24,6 +24,7 @@ final class Thumbs {
             });
 
     static void load(ImageView image, File f, long stamp, int side) {
+        Index.init(image.getContext());
         String key = f.getPath() + '|' + stamp + '|' + side;
         image.setTag(key);
         Bitmap b = cache.get(key);
