@@ -81,6 +81,25 @@ public class ArchiveActivity extends Activity {
         }
     }
 
+    private static void add(Scan s, File f, long size, long time, long weekAgo, String download) {
+        Entry e = new Entry();
+        e.f = f;
+        e.size = size;
+        e.time = time;
+        int c = classify(f.getName());
+        s.size[c] += size;
+        s.count[c]++;
+        if (c != OTH) s.cat.get(c).add(e);
+        if (f.getPath().startsWith(download)) { s.dlSize += size; s.dlCount++; }
+        if (time > weekAgo) {
+            s.recentCount++;
+            s.recentSize += size;
+            if (s.recent.size() < 5000) s.recent.add(e); // enough to browse; keeps memory low
+        }
+        if (s.big.size() < 30) s.big.add(e);
+        else if (size > s.big.peek().size) { s.big.poll(); s.big.add(e); }
+    }
+
     /** One pass over the whole storage; java.nio gives size and date with a single stat per file. */
     private static void walk(Scan s, long weekAgo, String download, String skipA, String skipB) throws IOException {
         final java.nio.file.Path root = ROOT.toPath();
@@ -99,22 +118,7 @@ public class ArchiveActivity extends Activity {
                     java.nio.file.attribute.BasicFileAttributes a) {
                 String name = p.getFileName().toString();
                 if (name.startsWith(".") || !a.isRegularFile()) return java.nio.file.FileVisitResult.CONTINUE;
-                Entry e = new Entry();
-                e.f = p.toFile();
-                e.size = a.size();
-                e.time = a.lastModifiedTime().toMillis();
-                int c = classify(name);
-                s.size[c] += e.size;
-                s.count[c]++;
-                if (c != OTH) s.cat.get(c).add(e);
-                if (e.f.getPath().startsWith(download)) { s.dlSize += e.size; s.dlCount++; }
-                if (e.time > weekAgo) {
-                    s.recentCount++;
-                    s.recentSize += e.size;
-                    if (s.recent.size() < 5000) s.recent.add(e); // enough to browse; keeps memory low
-                }
-                if (s.big.size() < 30) s.big.add(e);
-                else if (e.size > s.big.peek().size) { s.big.poll(); s.big.add(e); }
+                add(s, p.toFile(), a.size(), a.lastModifiedTime().toMillis(), weekAgo, download);
                 return java.nio.file.FileVisitResult.CONTINUE;
             }
 
@@ -222,8 +226,14 @@ public class ArchiveActivity extends Activity {
         out.putString("dir", dir.getPath());
     }
 
+    @Override protected void onDestroy() {
+        super.onDestroy();
+        if (current == this) current = null;
+    }
+
     @Override protected void onResume() {
         super.onResume();
+        current = this;
         volAt = 0;
         startScan(false);
         if (screen == APPS) appList = null; // an app may have been installed or removed meanwhile
@@ -316,6 +326,47 @@ public class ArchiveActivity extends Activity {
         return Build.VERSION.SDK_INT < 30 || Environment.isExternalStorageManager();
     }
 
+    private static ArchiveActivity current;
+    private static volatile long walkAt;
+
+    private static void scanDone() {
+        ArchiveActivity a = current;
+        if (a != null) a.runOnUiThread(() -> { if (!a.isDestroyed() && !a.selecting) a.reload(); });
+    }
+
+    /** The phone's media index knows every file already, so the first numbers appear in a moment. */
+    private Scan indexScan(long weekAgo, String download, String skipA, String skipB) {
+        Scan s = new Scan();
+        String prefix = ROOT.getPath() + "/";
+        try (Cursor c = getContentResolver().query(android.provider.MediaStore.Files.getContentUri("external"),
+                new String[]{"_data", "_size", "date_modified"}, "_size > 0 AND format != 12289", null, null)) {
+            if (c == null) return null;
+            while (c.moveToNext()) {
+                String p = c.getString(0);
+                if (p == null || !p.startsWith(prefix) || p.contains("/.") || p.startsWith(skipA) || p.startsWith(skipB)) continue;
+                add(s, new File(p), c.getLong(1), c.getLong(2) * 1000L, weekAgo, download);
+            }
+        } catch (RuntimeException e) {
+            return null;
+        }
+        return s;
+    }
+
+    private void publish(Scan s) {
+        Comparator<Entry> newest = (x, y) -> Long.compare(y.time, x.time);
+        for (List<Entry> l : s.cat) l.sort(newest);
+        s.recent.sort(newest);
+        File[] tf = Store.TRASH.listFiles();
+        if (tf != null) for (File f : tf) { s.trashSize += f.length(); s.trashCount++; }
+        try {
+            for (android.content.pm.ApplicationInfo ai : getPackageManager().getInstalledApplications(0))
+                if ((ai.flags & android.content.pm.ApplicationInfo.FLAG_SYSTEM) == 0) s.appCount++;
+        } catch (RuntimeException ignored) { }
+        last = s;
+        scanAt = System.currentTimeMillis();
+        scanDone();
+    }
+
     private void startScan(boolean force) {
         synchronized (ArchiveActivity.class) {
             if (scanning || !hasAccess()) return;
@@ -323,25 +374,27 @@ public class ArchiveActivity extends Activity {
             scanning = true;
         }
         new Thread(() -> {
-            Thread.currentThread().setPriority(Thread.MIN_PRIORITY + 1);
-            Scan s = new Scan();
             try {
-                walk(s, System.currentTimeMillis() - 7L * 86400_000L, new File(ROOT, "Download").getPath() + "/",
-                        new File(ROOT, "Android/data").getPath(), new File(ROOT, "Android/obb").getPath());
-            } catch (IOException | RuntimeException | OutOfMemoryError ignored) { }
-            Comparator<Entry> newest = (x, y) -> Long.compare(y.time, x.time);
-            for (List<Entry> l : s.cat) l.sort(newest);
-            s.recent.sort(newest);
-            File[] tf = Store.TRASH.listFiles();
-            if (tf != null) for (File f : tf) { s.trashSize += f.length(); s.trashCount++; }
-            try {
-                for (android.content.pm.ApplicationInfo ai : getPackageManager().getInstalledApplications(0))
-                    if ((ai.flags & android.content.pm.ApplicationInfo.FLAG_SYSTEM) == 0) s.appCount++;
-            } catch (RuntimeException ignored) { }
-            last = s;
-            scanAt = System.currentTimeMillis();
-            synchronized (ArchiveActivity.class) { scanning = false; }
-            runOnUiThread(() -> { if (!isDestroyed() && !selecting) reload(); });
+                long week = System.currentTimeMillis() - 7L * 86400_000L;
+                String download = new File(ROOT, "Download").getPath() + "/";
+                String skipA = new File(ROOT, "Android/data").getPath(), skipB = new File(ROOT, "Android/obb").getPath();
+                // after a change the index may lag behind, so only a real walk is exact
+                Scan quick = force ? null : indexScan(week, download, skipA, skipB);
+                boolean fast = quick != null && quick.size[0] + quick.size[1] + quick.size[2] + quick.size[3] + quick.size[4] > 0;
+                if (fast) publish(quick);
+                if (!fast || force) { // the heavy full walk only when the index is not enough
+                    Thread.currentThread().setPriority(Thread.NORM_PRIORITY - 1);
+                    Scan w = new Scan();
+                    walk(w, week, download, skipA, skipB);
+                    walkAt = System.currentTimeMillis();
+                    publish(w);
+                }
+            } catch (Throwable ignored) {
+                // whatever is on screen stays; the next visit tries again
+            } finally {
+                synchronized (ArchiveActivity.class) { scanning = false; }
+                scanDone();
+            }
         }, "archive-scan").start();
     }
 

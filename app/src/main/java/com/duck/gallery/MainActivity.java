@@ -634,19 +634,88 @@ public class MainActivity extends Activity {
 
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setBackground(round(Look.popup(), 22));
+        box.setBackground(round(Look.popup(), 26));
         box.setPadding(0, dp(8), 0, dp(8));
-        PopupWindow popup = new PopupWindow(box, dp(240), -2, true);
+        PopupWindow popup = new PopupWindow(box, dp(260), -2, true);
+        popup.setElevation(dp(16));
+        int lastGroup = -1;
         for (int i = 0; i < names.size(); i++) {
-            TextView t = text(names.get(i), 16, Gravity.START);
-            t.setPadding(dp(24), dp(13), dp(24), dp(13));
-            if (i == chosen) t.setTextColor(BLUE);
+            String label = names.get(i);
+            int g = menuGroup(label);
+            if (lastGroup != -1 && g != lastGroup) {
+                View line = new View(this);
+                line.setBackgroundColor(Look.light ? 0x1F000000 : 0x26FFFFFF);
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(1));
+                lp.setMargins(dp(20), dp(6), dp(20), dp(6));
+                box.addView(line, lp);
+            }
+            lastGroup = g;
+            boolean on = i == chosen;
+            LinearLayout row = new LinearLayout(this);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(14), 0, dp(14), 0);
+            if (on) row.setBackground(round(Look.active(), 16));
+            int res = menuIcon(label);
+            if (res == -1) {
+                TextView gif = text("GIF", 11, Gravity.CENTER);
+                gif.setTypeface(Typeface.DEFAULT_BOLD);
+                gif.setTextColor(on ? BLUE : Look.text());
+                gif.setBackground(round(0x00000000, 4));
+                row.addView(gif, dp(24), dp(24));
+            } else {
+                ImageView ic = new ImageView(this);
+                ic.setImageResource(res);
+                ic.setColorFilter(on ? BLUE : Look.text());
+                row.addView(ic, dp(22), dp(22));
+            }
+            TextView t = text(label, 16, Gravity.START);
+            t.setPadding(dp(16), 0, 0, 0);
+            if (on) t.setTextColor(BLUE);
+            row.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
+            if (on) {
+                TextView check = text("✓", 17, Gravity.CENTER);
+                check.setTextColor(BLUE);
+                row.addView(check);
+            }
             Runnable run = runs.get(i);
-            t.setOnClickListener(v -> { popup.dismiss(); run.run(); });
-            box.addView(t, -1, -2);
+            row.setOnClickListener(v -> { popup.dismiss(); run.run(); });
+            LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, dp(48));
+            rp.setMargins(dp(8), dp(1), dp(8), dp(1));
+            box.addView(row, rp);
         }
         popup.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+        box.setPivotX(dp(260));
+        box.setPivotY(0);
+        box.setScaleX(0.85f);
+        box.setScaleY(0.85f);
+        box.setAlpha(0f);
         popup.showAtLocation(list, Gravity.TOP | Gravity.END, dp(10), dp(90));
+        box.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(140).start();
+    }
+
+    private static int menuGroup(String n) {
+        if (n.equals("Seleccionar")) return 0;
+        if (n.equals("Todo") || n.equals("Imágenes") || n.equals("Videos") || n.equals("GIFs")) return 1;
+        if (n.startsWith("Miniaturas")) return 2;
+        if (n.contains("lbumes") || n.contains("lbum")) return n.equals("Nuevo subálbum") ? 4 : 3;
+        return 4;
+    }
+
+    private static int menuIcon(String n) {
+        switch (n) {
+            case "Seleccionar": return R.drawable.ic_check;
+            case "Todo": return R.drawable.ic_albums;
+            case "Imágenes": return R.drawable.ic_photos;
+            case "Videos": return R.drawable.ic_video;
+            case "GIFs": return -1;
+            case "Miniaturas más grandes": return R.drawable.ic_zoom_in;
+            case "Miniaturas más pequeñas": return R.drawable.ic_zoom_out;
+            case "Ordenar álbumes": return R.drawable.ic_sort;
+            case "Mover álbumes de lugar": return R.drawable.ic_move;
+            case "Álbumes ocultos": return R.drawable.ic_lock;
+            case "Nuevo subálbum": return R.drawable.ic_add;
+            default: return R.drawable.ic_more;
+        }
     }
 
     private void menuSheet() {
