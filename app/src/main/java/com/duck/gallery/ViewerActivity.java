@@ -29,6 +29,11 @@ public class ViewerActivity extends Activity {
     private MediaController controls;
     private View touch;
     private TextView seekLabel;
+    private LinearLayout seekBox;
+    private ImageView seekPreview;
+    private android.media.MediaMetadataRetriever frames;
+    private final ExecutorService framePool = Executors.newSingleThreadExecutor();
+    private final java.util.concurrent.atomic.AtomicInteger frameWanted = new java.util.concurrent.atomic.AtomicInteger(-1);
     private float downX;
     private int seekFrom;
 
@@ -66,8 +71,19 @@ public class ViewerActivity extends Activity {
         seekLabel.setGravity(Gravity.CENTER);
         seekLabel.setBackground(Ui.round(this, 0xAA000000, 18));
         seekLabel.setPadding(Ui.dp(this, 20), Ui.dp(this, 10), Ui.dp(this, 20), Ui.dp(this, 10));
-        seekLabel.setVisibility(View.GONE);
-        stage.addView(seekLabel, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
+        seekPreview = new ImageView(this);
+        seekPreview.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        seekPreview.setBackground(Ui.round(this, 0xFF000000, 14));
+        seekPreview.setClipToOutline(true);
+        seekBox = new LinearLayout(this);
+        seekBox.setOrientation(LinearLayout.VERTICAL);
+        seekBox.setGravity(Gravity.CENTER_HORIZONTAL);
+        seekBox.addView(seekPreview, new LinearLayout.LayoutParams(Ui.dp(this, 260), Ui.dp(this, 160)));
+        LinearLayout.LayoutParams ll = new LinearLayout.LayoutParams(-2, -2);
+        ll.topMargin = Ui.dp(this, 10);
+        seekBox.addView(seekLabel, ll);
+        seekBox.setVisibility(View.GONE);
+        stage.addView(seekBox, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
         root.addView(stage, new LinearLayout.LayoutParams(-1, 0, 1));
         controls = new MediaController(this);
         controls.setAnchorView(video);
@@ -104,8 +120,10 @@ public class ViewerActivity extends Activity {
                 seekFrom = video.getCurrentPosition();
                 wasPlaying = video.isPlaying();
                 if (wasPlaying) video.pause();
-                seekLabel.setVisibility(View.VISIBLE);
+                seekBox.setVisibility(View.VISIBLE);
                 seekLabel.setText(clock(seekFrom) + " / " + clock(video.getDuration()));
+                openFrames();
+                previewFrame(seekFrom);
                 touch.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
             }
         });
@@ -120,11 +138,13 @@ public class ViewerActivity extends Activity {
                     float span = Math.min(dur, 90_000);
                     int to = (int) Math.max(0, Math.min(dur, seekFrom + (e.getX() - downX) / Math.max(1, v.getWidth()) * span));
                     seekLabel.setText(clock(to) + " / " + clock(dur));
+                    previewFrame(to);
                     if (action == MotionEvent.ACTION_UP) video.seekTo(to);
                 }
                 if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
                     seeking = false;
-                    seekLabel.setVisibility(View.GONE);
+                    seekBox.setVisibility(View.GONE);
+                    closeFrames();
                     if (wasPlaying) video.start();
                 }
             }
@@ -155,6 +175,8 @@ public class ViewerActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        closeFrames();
+        framePool.shutdown();
         loader.shutdownNow();
         super.onDestroy();
     }
@@ -217,6 +239,46 @@ public class ViewerActivity extends Activity {
         bar.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
     }
 
+    /** Frame shown while sliding: the picture that is at that second. */
+    private void openFrames() {
+        closeFrames();
+        try {
+            frames = new android.media.MediaMetadataRetriever();
+            frames.setDataSource(file.getPath());
+        } catch (RuntimeException e) {
+            frames = null;
+        }
+    }
+
+    private void closeFrames() {
+        android.media.MediaMetadataRetriever r = frames;
+        frames = null;
+        frameWanted.set(-1);
+        if (r != null) framePool.execute(() -> { try { r.release(); } catch (RuntimeException ignored) { } });
+    }
+
+    private void previewFrame(int ms) {
+        android.media.MediaMetadataRetriever r = frames;
+        if (r == null) return;
+        frameWanted.set(ms);
+        final String key = file.getPath();
+        framePool.execute(() -> {
+            if (frameWanted.get() != ms) return; // a newer position is already waiting
+            Bitmap b = null;
+            try {
+                long us = ms * 1000L;
+                b = Build.VERSION.SDK_INT >= 27
+                        ? r.getScaledFrameAtTime(us, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 520, 320)
+                        : r.getFrameAtTime(us, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
+            } catch (RuntimeException ignored) { }
+            final Bitmap shown = b;
+            if (shown != null) runOnUiThread(() -> {
+                if (!isDestroyed() && seeking && frameWanted.get() == ms && key.equals(file.getPath()))
+                    seekPreview.setImageBitmap(shown);
+            });
+        });
+    }
+
     private static String clock(int ms) {
         int s = Math.max(0, ms) / 1000;
         return String.format(java.util.Locale.US, "%d:%02d", s / 60, s % 60);
@@ -225,7 +287,8 @@ public class ViewerActivity extends Activity {
     private void show() {
         boolean isVideo = Util.isVideo(file);
         seeking = false;
-        seekLabel.setVisibility(View.GONE);
+        seekBox.setVisibility(View.GONE);
+        closeFrames();
         touch.setVisibility(isVideo ? View.VISIBLE : View.GONE);
         if (controls != null && !isVideo) controls.hide();
         if (vault) {

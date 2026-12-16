@@ -58,6 +58,8 @@ public class MainActivity extends Activity {
 
     private ListView list;
     private BaseAdapter adapter;
+    private boolean reordering;
+    private List<File> shownAlbums = new ArrayList<>();
     private LinearLayout bar, compact;
     private View compactMore, compactCancel;
     private TextView compactTitle;
@@ -81,6 +83,23 @@ public class MainActivity extends Activity {
         list.setPadding(0, 0, 0, dp(96));
         adapter = new Rows();
         list.setAdapter(adapter);
+        list.setOnDragListener((v, e) -> {
+            if (!reorderOn()) return false;
+            switch (e.getAction()) {
+                case DragEvent.ACTION_DRAG_STARTED: return e.getLocalState() instanceof File;
+                case DragEvent.ACTION_DRAG_LOCATION:
+                    if (e.getY() < dp(120)) list.scrollListBy(-dp(16));
+                    else if (e.getY() > list.getHeight() - dp(160)) list.scrollListBy(dp(16));
+                    return true;
+                case DragEvent.ACTION_DROP: {
+                    File to = albumAt(e.getX(), e.getY());
+                    File from = (File) e.getLocalState();
+                    if (to != null && !to.equals(from)) moveAlbum(from, to);
+                    return true;
+                }
+                default: return true;
+            }
+        });
         list.setOnScrollListener(new AbsListView.OnScrollListener() {
             public void onScrollStateChanged(AbsListView v, int s) { }
             public void onScroll(AbsListView v, int first, int visible, int total) {
@@ -412,6 +431,8 @@ public class MainActivity extends Activity {
         String q = query.toLowerCase();
         albums.removeIf(f -> !name(f).toLowerCase().contains(q));
         sort(albums);
+        shownAlbums = new ArrayList<>(albums);
+        if (reorderOn()) rows.add(wrap(pill("Arrastra los álbumes para ordenarlos  ·  Listo", () -> { reordering = false; build(); })));
         if (!query.isEmpty()) rows.add(wrap(pill("✕  Quitar búsqueda: " + query, () -> { query = ""; build(); })));
         addRows(albums, albumColumns(), true);
     }
@@ -604,6 +625,8 @@ public class MainActivity extends Activity {
         if (albumsTab) {
             names.add("Ordenar álbumes");
             runs.add(this::chooseSort);
+            names.add("Mover álbumes de lugar");
+            runs.add(this::startReorder);
             names.add("Álbumes ocultos");
             runs.add(this::showHidden);
         }
@@ -674,7 +697,10 @@ public class MainActivity extends Activity {
 
     private void chooseSort() {
         new AlertDialog.Builder(this).setTitle("Ordenar álbumes por")
-                .setItems(new String[]{"Nombre", "Más recientes", "Más archivos"}, (d, i) -> setPref("sort", i))
+                .setItems(new String[]{"Nombre", "Más recientes", "Más archivos", "Mi orden"}, (d, i) -> {
+                    if (i == 3 && getPreferences(MODE_PRIVATE).getString("albumOrder", "").isEmpty()) startReorder();
+                    else setPref("sort", i);
+                })
                 .show();
     }
 
@@ -701,6 +727,17 @@ public class MainActivity extends Activity {
         Comparator<File> order = byName;
         if (by == 1) order = (a, b) -> Long.compare(library.info(b).newest, library.info(a).newest);
         if (by == 2) order = (a, b) -> Integer.compare(library.info(b).total, library.info(a).total);
+        if (by == 3) {
+            Map<String, Integer> at = new HashMap<>();
+            int n = 0;
+            for (String p : getPreferences(MODE_PRIVATE).getString("albumOrder", "").split("\n")) if (!p.isEmpty()) at.put(p, n++);
+            albums.sort((a, b) -> {
+                int x = at.containsKey(a.getPath()) ? at.get(a.getPath()) : Integer.MAX_VALUE;
+                int y = at.containsKey(b.getPath()) ? at.get(b.getPath()) : Integer.MAX_VALUE;
+                return x != y ? Integer.compare(x, y) : name(a).compareToIgnoreCase(name(b));
+            });
+            return;
+        }
         // Camera and DCIM always go first.
         Comparator<File> first = Comparator.comparingInt(
                 f -> f.getName().equals("Camera") ? 0 : f.getName().equals("DCIM") ? 1 : 2);
@@ -927,7 +964,48 @@ public class MainActivity extends Activity {
         refresh();
     }
 
+    private boolean reorderOn() { return reordering && dir == null && screen == NONE && tab == ALBUMS; }
+
+    private File albumAt(float x, float y) {
+        int pos = list.pointToPosition((int) x, (int) y);
+        if (pos < 0 || pos >= rows.size()) return null;
+        Row r = rows.get(pos);
+        if (r.files == null || !r.cards || r.files.isEmpty()) return null;
+        int idx = (int) (x / (list.getWidth() / (float) albumColumns()));
+        return r.files.get(Math.max(0, Math.min(idx, r.files.size() - 1)));
+    }
+
+    private void saveOrder(List<File> order) {
+        StringBuilder b = new StringBuilder();
+        for (File f : order) b.append(f.getPath()).append('\n');
+        getPreferences(MODE_PRIVATE).edit().putString("albumOrder", b.toString()).putInt("sort", 3).apply();
+    }
+
+    private void moveAlbum(File from, File to) {
+        List<File> order = new ArrayList<>(shownAlbums);
+        int i = order.indexOf(from), j = order.indexOf(to);
+        if (i < 0 || j < 0) return;
+        order.remove(i);
+        order.add(j, from);
+        saveOrder(order);
+        build();
+    }
+
+    /** Starts the manual order from whatever order is on screen now. */
+    private void startReorder() {
+        query = "";
+        if (pref("sort", 0) != 3 || getPreferences(MODE_PRIVATE).getString("albumOrder", "").isEmpty()) {
+            List<File> now = library.albums();
+            sort(now);
+            saveOrder(now);
+        }
+        reordering = true;
+        build();
+        Util.toast(this, "Mantén presionado un álbum y arrástralo");
+    }
+
     private void tap(File f) {
+        if (reorderOn()) return;
         if (selecting) toggle(f);
         else if (f.isDirectory()) {
             positions.push(list.onSaveInstanceState());
@@ -943,7 +1021,10 @@ public class MainActivity extends Activity {
     }
 
     private void back() {
-        if (selecting) {
+        if (reordering) {
+            reordering = false;
+            build();
+        } else if (selecting) {
             clearSelection();
             build();
         } else if (dir != null) {
@@ -1156,7 +1237,14 @@ public class MainActivity extends Activity {
         corner.setMargins(dp(8), dp(8), 0, 0);
         c.root.addView(c.mark, corner);
         c.root.setOnClickListener(v -> tap(c.file));
-        c.root.setOnLongClickListener(v -> { toggle(c.file); return true; });
+        c.root.setOnLongClickListener(v -> {
+            if (reorderOn() && c.card) {
+                v.startDragAndDrop(ClipData.newPlainText("album", c.file.getPath()), new View.DragShadowBuilder(v), c.file, 0);
+                return true;
+            }
+            toggle(c.file);
+            return true;
+        });
         return c;
     }
 
