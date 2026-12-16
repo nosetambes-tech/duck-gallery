@@ -254,7 +254,7 @@ public class ViewerActivity extends Activity {
         android.media.MediaMetadataRetriever r = frames;
         frames = null;
         frameWanted.set(-1);
-        if (r != null) framePool.execute(() -> { try { r.release(); } catch (RuntimeException ignored) { } });
+        if (r != null) framePool.execute(() -> { try { r.release(); } catch (Exception ignored) { } });
     }
 
     private void previewFrame(int ms) {
