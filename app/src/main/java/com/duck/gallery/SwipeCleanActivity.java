@@ -47,7 +47,6 @@ public class SwipeCleanActivity extends Activity {
     private LinearLayout strip;
     private View reviewView;
     private boolean reviewing, animating;
-    private final Set<File> unchecked = new HashSet<>();
 
     @Override protected void onCreate(Bundle b) {
         Look.apply(this);
@@ -365,37 +364,63 @@ public class SwipeCleanActivity extends Activity {
 
     // ---- Review ----
 
+    private TextView pill(String text, int fill, int ink, boolean outline) {
+        TextView t = Ui.text(this, text, 16, ink, Gravity.CENTER);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
+        g.setCornerRadius(dp(28));
+        if (outline) g.setStroke(dp(2), fill); else g.setColor(fill);
+        t.setBackground(g);
+        return t;
+    }
+
     private void showReview() {
         if (animating) return;
-        List<File> marked = marked();
+        final List<File> marked = marked();
         if (marked.isEmpty()) { Util.toast(this, "Aún no marcaste nada para eliminar"); return; }
         reviewing = true;
-        unchecked.clear();
         LinearLayout v = new LinearLayout(this);
         v.setOrientation(LinearLayout.VERTICAL);
         v.setBackgroundColor(Look.background());
         v.setClickable(true);
+
         LinearLayout top = new LinearLayout(this);
         top.setGravity(Gravity.CENTER_VERTICAL);
-        top.setPadding(dp(8), dp(8), dp(8), 0);
+        top.setPadding(dp(8), dp(8), dp(16), 0);
         top.addView(Ui.icon(this, R.drawable.ic_back, this::closeReview), dp(52), dp(52));
-        TextView t = Ui.text(this, "REVISAR", 20, Look.text(), Gravity.START);
+        TextView t = Ui.text(this, "Revisar", 24, Look.text(), Gravity.START);
         t.setTypeface(Typeface.DEFAULT_BOLD);
         t.setPadding(dp(6), 0, 0, 0);
-        top.addView(t);
+        top.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView keepGoing = Ui.text(this, "Seguir revisando", 15, TEAL, Gravity.CENTER);
+        keepGoing.setTypeface(Typeface.DEFAULT_BOLD);
+        keepGoing.setOnClickListener(x -> closeReview());
+        top.addView(keepGoing);
         v.addView(top, -1, dp(60));
-        TextView q = Ui.text(this, "", 22, Look.text(), Gravity.START);
-        q.setPadding(dp(20), dp(12), dp(20), dp(6));
-        v.addView(q);
-        TextView trash = Ui.text(this, "No, quiero que vaya a la papelera", 17, TEAL, Gravity.START);
-        trash.setPadding(dp(20), dp(6), dp(20), dp(14));
-        v.addView(trash);
+
+        LinearLayout summary = new LinearLayout(this);
+        summary.setOrientation(LinearLayout.VERTICAL);
+        summary.setPadding(dp(20), dp(16), dp(20), dp(16));
+        summary.setBackground(Ui.round(this, Look.card(), 26));
+        TextView q = Ui.text(this, "", 21, Look.text(), Gravity.START);
+        q.setTypeface(Typeface.DEFAULT_BOLD);
+        summary.addView(q);
+        TextView sub = Ui.text(this, "", 14, GREY(), Gravity.START);
+        sub.setPadding(0, dp(4), 0, 0);
+        summary.addView(sub);
+        TextView hint = Ui.text(this, "Toca la ✕ de una foto para sacarla de la lista: se conserva.", 13, GREY(), Gravity.START);
+        hint.setPadding(0, dp(10), 0, 0);
+        summary.addView(hint);
+        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-1, -2);
+        sl.setMargins(dp(14), dp(10), dp(14), dp(10));
+        v.addView(summary, sl);
 
         GridView grid = new GridView(this);
         grid.setNumColumns(3);
-        grid.setHorizontalSpacing(dp(4));
-        grid.setVerticalSpacing(dp(4));
-        grid.setPadding(dp(4), 0, dp(4), 0);
+        grid.setHorizontalSpacing(dp(8));
+        grid.setVerticalSpacing(dp(8));
+        grid.setPadding(dp(14), dp(4), dp(14), dp(110));
+        grid.setClipToPadding(false);
         grid.setSelector(android.R.color.transparent);
         BaseAdapter ad = new BaseAdapter() {
             public int getCount() { return marked.size(); }
@@ -403,51 +428,77 @@ public class SwipeCleanActivity extends Activity {
             public long getItemId(int i) { return i; }
             public View getView(int i, View old, ViewGroup parent) {
                 FrameLayout cell = new FrameLayout(SwipeCleanActivity.this);
-                int side = (parent.getWidth() - dp(16)) / 3;
+                int side = (parent.getWidth() - dp(44)) / 3;
                 cell.setLayoutParams(new AbsListView.LayoutParams(side, side));
                 ImageView im = new ImageView(SwipeCleanActivity.this);
                 im.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                im.setBackground(Ui.round(SwipeCleanActivity.this, 0xFF333333, 18));
+                im.setClipToOutline(true);
                 File f = marked.get(i);
                 Thumbs.load(im, f, f.lastModified(), 300);
                 cell.addView(im, -1, -1);
-                boolean on = !unchecked.contains(f);
-                im.setAlpha(on ? 1f : 0.45f);
-                TextView c = Ui.text(SwipeCleanActivity.this, on ? "✓" : "", 18, Color.WHITE, Gravity.CENTER);
-                c.setBackground(Ui.round(SwipeCleanActivity.this, on ? 0xFF1F7A5A : 0x88000000, 8));
-                FrameLayout.LayoutParams l = new FrameLayout.LayoutParams(dp(30), dp(30), Gravity.TOP | Gravity.START);
-                l.setMargins(dp(6), dp(6), 0, 0);
-                cell.addView(c, l);
+                if (Util.isVideo(f)) {
+                    TextView play = Ui.text(SwipeCleanActivity.this, "▶", 12, Color.WHITE, Gravity.CENTER);
+                    play.setBackground(Ui.round(SwipeCleanActivity.this, 0x99000000, 10));
+                    FrameLayout.LayoutParams pl = new FrameLayout.LayoutParams(dp(24), dp(24), Gravity.BOTTOM | Gravity.START);
+                    pl.setMargins(dp(6), 0, 0, dp(6));
+                    cell.addView(play, pl);
+                }
+                TextView x = Ui.text(SwipeCleanActivity.this, "✕", 15, Color.WHITE, Gravity.CENTER);
+                x.setBackground(Ui.round(SwipeCleanActivity.this, 0xCC000000, 16));
+                FrameLayout.LayoutParams l = new FrameLayout.LayoutParams(dp(32), dp(32), Gravity.TOP | Gravity.END);
+                l.setMargins(0, dp(6), dp(6), 0);
+                x.setOnClickListener(w -> {
+                    int idx = files.indexOf(f);
+                    if (idx >= 0) state[idx] = KEEP;
+                    marked.remove(f);
+                    refreshBar.run();
+                    notifyDataSetChanged();
+                    paintStrip();
+                    review.setText(count(DELETE) > 0 ? "Revisar (" + count(DELETE) + ")" : "Revisar");
+                    if (marked.isEmpty()) {
+                        Util.toast(SwipeCleanActivity.this, "Ya no queda nada en la lista");
+                        closeReview();
+                    }
+                });
+                cell.addView(x, l);
                 return cell;
             }
         };
         grid.setAdapter(ad);
-        v.addView(grid, new LinearLayout.LayoutParams(-1, 0, 1));
-        TextView go = Ui.text(this, "", 17, Color.WHITE, Gravity.CENTER);
-        go.setTypeface(Typeface.DEFAULT_BOLD);
-        go.setBackground(Ui.round(this, RED, 30));
-        LinearLayout.LayoutParams gl = new LinearLayout.LayoutParams(-1, dp(56));
-        gl.setMargins(dp(20), dp(10), dp(20), dp(16));
-        v.addView(go, gl);
-
-        Runnable text = () -> {
-            int n = marked.size() - unchecked.size();
-            q.setText(n == 1 ? "¿Eliminar 1 archivo permanentemente?" : "¿Eliminar " + n + " archivos permanentemente?");
-            go.setText(n == 0 ? "Nada que eliminar" : "Eliminar " + n);
-            go.setAlpha(n == 0 ? 0.4f : 1f);
-            trash.setAlpha(n == 0 ? 0.4f : 1f);
-        };
-        text.run();
-        grid.setOnItemClickListener((p, view, i, id) -> {
-            File f = marked.get(i);
-            if (!unchecked.remove(f)) unchecked.add(f);
-            ad.notifyDataSetChanged();
-            text.run();
+        grid.setOnItemClickListener((p2, view, i, id) -> {
+            ViewerActivity.sequence = new ArrayList<>(marked);
+            startActivity(new Intent(this, ViewerActivity.class).putExtra("path", marked.get(i).getPath()));
         });
+        v.addView(grid, new LinearLayout.LayoutParams(-1, 0, 1));
+
+        LinearLayout actions = new LinearLayout(this);
+        actions.setPadding(dp(14), dp(12), dp(14), dp(16));
+        actions.setBackgroundColor(Look.background());
+        TextView toTrash = pill("A la papelera", TEAL, TEAL, true);
+        TextView go = pill("", RED, Color.WHITE, false);
+        LinearLayout.LayoutParams a1 = new LinearLayout.LayoutParams(0, dp(54), 1);
+        a1.rightMargin = dp(10);
+        actions.addView(toTrash, a1);
+        actions.addView(go, new LinearLayout.LayoutParams(0, dp(54), 1));
+        v.addView(actions, -1, -2);
+
+        refreshBar = () -> {
+            int n = marked.size();
+            long bytes = 0;
+            for (File f : marked) bytes += f.length();
+            q.setText(n == 1 ? "¿Eliminar 1 archivo para siempre?" : "¿Eliminar " + n + " archivos para siempre?");
+            sub.setText(Formatter.formatFileSize(this, bytes) + " se liberarán");
+            go.setText("Eliminar " + n);
+        };
+        refreshBar.run();
         go.setOnClickListener(x -> finishWith(marked, true));
-        trash.setOnClickListener(x -> finishWith(marked, false));
+        toTrash.setOnClickListener(x -> finishWith(marked, false));
         reviewView = v;
         root.addView(v, -1, -1);
     }
+
+    private Runnable refreshBar = () -> { };
 
     private List<File> marked() {
         List<File> out = new ArrayList<>();
@@ -464,7 +515,7 @@ public class SwipeCleanActivity extends Activity {
 
     private void finishWith(List<File> marked, boolean forever) {
         List<File> go = new ArrayList<>();
-        for (File f : marked) if (!unchecked.contains(f)) go.add(f);
+        go.addAll(marked);
         if (go.isEmpty()) { Util.toast(this, "No hay nada seleccionado"); return; }
         int failed = 0;
         if (forever) {

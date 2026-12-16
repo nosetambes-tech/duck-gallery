@@ -32,9 +32,19 @@ final class MovePicker {
     private final float dp;
     private Dialog sheet;
     private String free = "";
+    private String heading = "Mover a álbum";
+    private boolean picking; // choosing an album to work on, not a destination
 
     static void show(Activity a, Collection<File> moving, Util.FolderAction action) {
         if (!moving.isEmpty()) new MovePicker(a, new ArrayList<>(moving), action).open();
+    }
+
+    /** Same sheet, but to pick one album (for example to clean it up). */
+    static void pick(Activity a, String title, Util.FolderAction action) {
+        MovePicker m = new MovePicker(a, new ArrayList<>(), action);
+        m.heading = title;
+        m.picking = true;
+        m.open();
     }
 
     private MovePicker(Activity a, List<File> moving, Util.FolderAction action) {
@@ -64,11 +74,11 @@ final class MovePicker {
         h.setMargins(0, px(10), 0, px(14));
         box.addView(handle, h);
 
-        TextView title = text("Mover a álbum", 22, Look.text());
+        TextView title = text(heading, 22, Look.text());
         title.setTypeface(Typeface.DEFAULT_BOLD);
         title.setPadding(px(22), 0, px(22), 0);
         box.addView(title);
-        String items = moving.size() == 1 ? "1 elemento" : moving.size() + " elementos";
+        String items = picking ? "Elige el álbum" : moving.size() == 1 ? "1 elemento" : moving.size() + " elementos";
         TextView summary = text(items, 14, 0xFF999999);
         summary.setPadding(px(22), px(10), px(22), px(10));
         box.addView(summary);
@@ -76,7 +86,7 @@ final class MovePicker {
         ListView list = new ListView(activity);
         list.setDivider(null);
         Rows rows = new Rows();
-        entries.add(new Entry());
+        if (!picking) entries.add(new Entry());
         list.setAdapter(rows);
         list.setOnItemClickListener((p, v, i, id) -> choose(entries.get(i)));
         box.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
@@ -94,11 +104,13 @@ final class MovePicker {
             for (File f : moving) bytes += size(f);
             List<Entry> found = albums();
             String total = Formatter.formatFileSize(activity, bytes);
-            String left = Formatter.formatFileSize(activity, new StatFs(Util.ROOT.getPath()).getAvailableBytes());
+            String left = picking ? "" : Formatter.formatFileSize(activity, new StatFs(Util.ROOT.getPath()).getAvailableBytes());
             activity.runOnUiThread(() -> {
                 if (!sheet.isShowing()) return;
-                summary.setText(items + "  ·  " + total);
-                free = "  ·  " + left + " libres";
+                if (!picking) {
+                    summary.setText(items + "  ·  " + total);
+                    free = "  ·  " + left + " libres";
+                }
                 entries.addAll(found);
                 rows.notifyDataSetChanged();
             });
@@ -114,6 +126,19 @@ final class MovePicker {
     }
 
     private List<Entry> albums() {
+        if (picking) return pickable();
+        Library library = Library.cached != null ? Library.cached : Library.scan();
+        List<File> top = library.albums();
+        top.sort(Comparator.<File>comparingInt(f ->
+                        f.getName().equals("Camera") ? 0 : f.getName().equals("DCIM") ? 1 : 2)
+                .thenComparing(File::getName, String.CASE_INSENSITIVE_ORDER));
+        Set<String> hidden = Store.hidden();
+        List<Entry> out = new ArrayList<>();
+        for (File f : top) add(out, library, hidden, f, 0);
+        return out;
+    }
+
+    private List<Entry> pickable() {
         Library library = Library.cached != null ? Library.cached : Library.scan();
         List<File> top = library.albums();
         top.sort(Comparator.<File>comparingInt(f ->
@@ -134,9 +159,9 @@ final class MovePicker {
         e.depth = depth;
         Library.Info info = library.info(folder);
         e.cover = info.cover;
-        e.count = info.total;
+        e.count = picking ? info.direct : info.total;
         boolean container = Library.isContainer(folder);
-        if (container) {
+        if (container || picking) {
             List<File> own = Util.media(folder);
             e.cover = own.isEmpty() ? null : own.get(0);
             e.count = own.size();

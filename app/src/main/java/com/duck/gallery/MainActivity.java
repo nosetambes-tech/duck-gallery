@@ -725,16 +725,10 @@ public class MainActivity extends Activity {
 
     /** "Limpiar": pick an album, then go through its photos swiping to keep or delete. */
     private void chooseCleanAlbum() {
-        List<File> albums = new ArrayList<>();
-        for (File d : library.albums()) if (library.info(d) != null && library.info(d).direct > 0) albums.add(d);
-        if (albums.isEmpty()) { Util.toast(this, "No hay álbumes con fotos"); return; }
-        String[] names = new String[albums.size()];
-        for (int i = 0; i < names.length; i++)
-            names[i] = albums.get(i).getName() + "   (" + library.info(albums.get(i)).direct + ")";
-        new android.app.AlertDialog.Builder(this).setTitle("Elige un álbum para limpiar")
-                .setItems(names, (d, i) -> startActivity(new Intent(this, SwipeCleanActivity.class)
-                        .putExtra("dir", albums.get(i).getPath())))
-                .setNegativeButton("Cancelar", null).show();
+        MovePicker.pick(this, "Limpiar álbum", d -> {
+            if (Util.media(d).isEmpty()) Util.toast(this, "Este álbum no tiene fotos ni videos");
+            else startActivity(new Intent(this, SwipeCleanActivity.class).putExtra("dir", d.getPath()));
+        });
     }
 
     private void menuSheet() {
