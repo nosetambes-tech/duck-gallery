@@ -26,7 +26,7 @@ import java.util.*;
 public class ArchiveActivity extends Activity {
     static final File ROOT = Util.ROOT;
     private static final int PICK = 7;
-    private static final int HOME = 0, FOLDER = 1, CATEGORY = 2, ANALYSIS = 3, TRASH = 4, RECENT = 5, APPS = 6;
+    private static final int HOME = 0, FOLDER = 1, CATEGORY = 2, ANALYSIS = 3, TRASH = 4, RECENT = 5, APPS = 6, FAV = 7, SEARCH = 8;
     static final int IMG = 0, AUD = 1, VID = 2, DOC = 3, APP = 4, OTH = 5;
     private static final String[] CAT_NAMES = {"Imágenes", "Audio", "Videos", "Documentos", "Aplicaciones", "Otros"};
     static final int[] CAT_ICONS = {R.drawable.ic_photos, R.drawable.ic_audio, R.drawable.ic_video,
@@ -139,7 +139,7 @@ public class ArchiveActivity extends Activity {
     private FrameLayout stage, busy;
     private ListView list;
     private BaseAdapter adapter;
-    private LinearLayout bar;
+    private LinearLayout bar, tabs;
     private TextView empty;
     private View header;
 
@@ -209,6 +209,10 @@ public class ArchiveActivity extends Activity {
         lp.setMargins(dp(12), 0, dp(12), dp(10));
         stage.addView(bar, lp);
 
+        tabs = new LinearLayout(this);
+        tabs.setOrientation(LinearLayout.VERTICAL);
+        tabs.setBackgroundColor(Look.background());
+        stage.addView(tabs, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
         busy = new FrameLayout(this);
         busy.setBackgroundColor(0x99000000);
         busy.setClickable(true);
@@ -517,6 +521,8 @@ public class ArchiveActivity extends Activity {
             case TRASH: return "Papelera de reciclaje";
             case RECENT: return "Nuevos archivos";
             case APPS: return "Aplicaciones";
+            case FAV: return "Favoritos";
+            case SEARCH: return "Buscar";
             default: return "Archivador";
         }
     }
@@ -555,6 +561,29 @@ public class ArchiveActivity extends Activity {
                 else for (Entry e : src)
                     if (e.f.getName().toLowerCase(Locale.ROOT).contains(q)) items.add(e);
                 emptyText = q.isEmpty() ? "No hay archivos aquí" : "Nada coincide con la búsqueda";
+                break;
+            }
+            case FAV: {
+                List<File> files = new ArrayList<>();
+                for (String path : favorites()) {
+                    File f = new File(path);
+                    if (!q.isEmpty() && !f.getName().toLowerCase(Locale.ROOT).contains(q)) continue;
+                    files.add(f);
+                }
+                files.sort(sorter());
+                items.addAll(files);
+                emptyText = "Aún no tienes favoritos.\nSelecciona archivos y usa Más › Favorito.";
+                break;
+            }
+            case SEARCH: {
+                if (q.isEmpty()) { emptyText = "Escribe algo para buscar en todo el teléfono"; break; }
+                if (s == null) { emptyText = "Analizando archivos…"; break; }
+                int shown = 0;
+                for (List<Entry> l : s.cat) for (Entry e : l) {
+                    if (shown >= 500) break;
+                    if (e.f.getName().toLowerCase(Locale.ROOT).contains(q)) { items.add(e); shown++; }
+                }
+                emptyText = "Nada coincide con la búsqueda";
                 break;
             }
             case ANALYSIS: buildAnalysis(s); break;
@@ -601,6 +630,7 @@ public class ArchiveActivity extends Activity {
         header = null;
         empty.setText(screen == HOME || screen == ANALYSIS || !items.isEmpty() ? "" : emptyText);
         buttons();
+        buildTabs();
         adapter.notifyDataSetChanged();
     }
 
@@ -625,51 +655,215 @@ public class ArchiveActivity extends Activity {
         }
         long[] st = storage();
         long total = st[0], used = total - st[1];
-        String usedText = size(used) + " / " + size(total);
-        String dl = s == null ? "Calculando…" : size(s.dlSize) + " (" + s.dlCount + ")";
-        String pct = total == 0 ? "" : Math.round(100f * used / total) + "% utilizado";
-        String recent = s == null ? "Calculando…" : size(s.recentSize) + " (" + s.recentCount + ")";
-        long trashSize = s == null ? 0 : s.trashSize;
-        int trashCount = s == null ? 0 : s.trashCount;
+        int[] cats = {IMG, AUD, VID, APP, OTH, DOC};
+        String[] names = {"Imágenes", "Audio", "Videos", "Aplicaciones", "Archivos", "Documentos"};
+        for (int i = 0; i < 6; i += 3) {
+            LinearLayout row = new LinearLayout(this);
+            row.setPadding(dp(10), dp(5), dp(10), dp(5));
+            for (int j = 0; j < 3; j++) {
+                final int c = cats[i + j];
+                String n = s == null ? "…" : String.valueOf(c == APP ? s.appCount : s.count[c]);
+                View t = bigTile(CAT_ICONS[c], CAT_COLORS[c], names[i + j], n,
+                        () -> { if (c == APP) go(APPS, ROOT, 0); else go(CATEGORY, ROOT, c); });
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(118), 1);
+                lp.setMargins(dp(5), 0, dp(5), 0);
+                row.addView(t, lp);
+            }
+            items.add(row);
+        }
 
-        List<View> extra = new ArrayList<>();
+        LinearLayout quick = new LinearLayout(this);
+        quick.setPadding(dp(14), dp(14), dp(14), dp(12));
+        quick.setBackground(Ui.round(this, Look.card(), 26));
+        quick.addView(smallTile(R.drawable.ic_heart, 0xFFEF5A6F, "Favoritos", String.valueOf(favorites().size()), () -> go(FAV, ROOT, 0)));
+        quick.addView(smallTile(R.drawable.ic_download, 0xFFF0A93B, "Descargas", s == null ? "…" : String.valueOf(s.dlCount), () -> {
+            File d = new File(ROOT, "Download");
+            d.mkdirs();
+            go(FOLDER, d, 0);
+        }));
+        quick.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
+        items.add(card(quick, 6));
+
+        LinearLayout places = new LinearLayout(this);
+        places.setOrientation(LinearLayout.VERTICAL);
+        places.setPadding(dp(8), dp(8), dp(8), dp(8));
+        places.addView(placeRow(R.drawable.ic_storage, 0xFF9E9E9E, "Teléfono",
+                "libre: " + size(st[1]) + " / total: " + size(total), () -> go(FOLDER, ROOT, 0)));
         for (File v : volumes()) {
             String detail;
             try {
                 StatFs vs = new StatFs(v.getPath());
-                detail = size(vs.getTotalBytes() - vs.getAvailableBytes()) + " / " + size(vs.getTotalBytes());
+                detail = "libre: " + size(vs.getAvailableBytes()) + " / total: " + size(vs.getTotalBytes());
             } catch (RuntimeException e) { detail = "No disponible"; }
-            extra.add(tile(R.drawable.ic_storage, 0xFF43A047, volumeName(v), detail, () -> go(FOLDER, v, 0)));
+            places.addView(placeRow(R.drawable.ic_storage, 0xFF43A047, volumeName(v), detail, () -> go(FOLDER, v, 0)));
         }
-        View[] base = {
-                tile(R.drawable.ic_storage, 0xFF9E9E9E, "Almacenamiento", usedText, () -> go(FOLDER, ROOT, 0)),
-                tile(R.drawable.ic_download, 0xFFF0A93B, "Descargas", dl, () -> {
-                    File d = new File(ROOT, "Download");
-                    d.mkdirs();
-                    go(FOLDER, d, 0);
-                }),
-                tile(R.drawable.ic_usage, 0xFF9E9E9E, "Análisis de almacenamiento", pct, () -> go(ANALYSIS, ROOT, 0)),
-                tile(CAT_ICONS[IMG], CAT_COLORS[IMG], "Imágenes", detail(IMG), () -> go(CATEGORY, ROOT, IMG)),
-                tile(CAT_ICONS[AUD], CAT_COLORS[AUD], "Audio", detail(AUD), () -> go(CATEGORY, ROOT, AUD)),
-                tile(CAT_ICONS[VID], CAT_COLORS[VID], "Videos", detail(VID), () -> go(CATEGORY, ROOT, VID)),
-                tile(CAT_ICONS[DOC], CAT_COLORS[DOC], "Documentos", detail(DOC), () -> go(CATEGORY, ROOT, DOC)),
-                tile(CAT_ICONS[APP], CAT_COLORS[APP], "Aplicaciones", s == null ? "Calculando…" : s.appCount + " apps", () -> go(APPS, ROOT, 0)),
-                tile(R.drawable.ic_recent, 0xFF607D8B, "Nuevos archivos", recent, () -> go(RECENT, ROOT, 0)),
-                tile(R.drawable.ic_trash, 0xFF78909C, "Papelera de reciclaje", s == null ? "Calculando…" : trashCount == 0 ? "0 B" : size(trashSize) + " (" + trashCount + ")",
-                        () -> go(TRASH, ROOT, 0)),
-        };
-        List<View> all = new ArrayList<>(Arrays.asList(base));
-        all.addAll(1, extra);
-        View[] tiles = all.toArray(new View[0]);
-        for (int i = 0; i < tiles.length; i += 3) {
-            LinearLayout row = new LinearLayout(this);
-            row.setPadding(dp(8), dp(6), dp(8), dp(6));
-            for (int j = 0; j < 3; j++) {
-                View v = i + j < tiles.length ? tiles[i + j] : new View(this);
-                row.addView(v, new LinearLayout.LayoutParams(0, -2, 1));
-            }
-            items.add(row);
+        places.addView(placeRow(R.drawable.ic_lock, 0xFF3F51B5, "Privacidad",
+                null, () -> startActivity(new Intent(this, VaultActivity.class))));
+        items.add(card(places, 6));
+    }
+
+    private Set<String> favorites() {
+        Set<String> out = new HashSet<>();
+        for (String p : Store.favorites()) if (new File(p).exists()) out.add(p);
+        return out;
+    }
+
+    private View card(View inner, int vertical) {
+        FrameLayout w = new FrameLayout(this);
+        w.setPadding(dp(10), dp(vertical), dp(10), dp(vertical));
+        w.addView(inner, -1, -2);
+        if (inner.getBackground() == null) inner.setBackground(Ui.round(this, Look.card(), 26));
+        return w;
+    }
+
+    /** Category tile: name and count on top, a colored glyph in the bottom corner. */
+    private View bigTile(int icon, int color, String name, String count, Runnable run) {
+        FrameLayout t = new FrameLayout(this);
+        t.setBackground(Ui.round(this, Look.card(), 24));
+        LinearLayout words = new LinearLayout(this);
+        words.setOrientation(LinearLayout.VERTICAL);
+        words.setPadding(dp(14), dp(12), dp(6), 0);
+        TextView n = Ui.text(this, name, 15, Look.text(), Gravity.START);
+        n.setTypeface(Typeface.DEFAULT_BOLD);
+        n.setMaxLines(1);
+        n.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        words.addView(n);
+        words.addView(Ui.text(this, count, 13, GREY, Gravity.START));
+        t.addView(words, -1, -2);
+        ImageView i = new ImageView(this);
+        i.setImageResource(icon);
+        i.setColorFilter(Color.WHITE);
+        i.setPadding(dp(10), dp(10), dp(10), dp(10));
+        i.setBackground(Ui.round(this, color, 16));
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.BOTTOM | Gravity.END);
+        lp.setMargins(0, 0, dp(14), dp(12));
+        t.addView(i, lp);
+        t.setOnClickListener(v -> run.run());
+        return t;
+    }
+
+    private View smallTile(int icon, int color, String name, String count, Runnable run) {
+        LinearLayout t = new LinearLayout(this);
+        t.setOrientation(LinearLayout.VERTICAL);
+        t.setGravity(Gravity.CENTER_HORIZONTAL);
+        t.setPadding(dp(14), dp(2), dp(14), dp(2));
+        ImageView i = new ImageView(this);
+        i.setImageResource(icon);
+        i.setColorFilter(color);
+        t.addView(i, dp(40), dp(40));
+        TextView n = Ui.text(this, name, 14, Look.text(), Gravity.CENTER);
+        n.setPadding(0, dp(4), 0, 0);
+        t.addView(n);
+        t.addView(Ui.text(this, count, 13, GREY, Gravity.CENTER));
+        t.setOnClickListener(v -> run.run());
+        return t;
+    }
+
+    private View placeRow(int icon, int color, String name, String detail, Runnable run) {
+        LinearLayout r = new LinearLayout(this);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(dp(14), dp(14), dp(14), dp(14));
+        ImageView i = new ImageView(this);
+        i.setImageResource(icon);
+        i.setColorFilter(color);
+        r.addView(i, dp(36), dp(36));
+        LinearLayout w = new LinearLayout(this);
+        w.setOrientation(LinearLayout.VERTICAL);
+        w.setPadding(dp(18), 0, 0, 0);
+        TextView n = Ui.text(this, name, 18, Look.text(), Gravity.START);
+        n.setTypeface(Typeface.DEFAULT_BOLD);
+        w.addView(n);
+        if (detail != null) w.addView(Ui.text(this, detail, 14, GREY, Gravity.START));
+        r.addView(w, new LinearLayout.LayoutParams(0, -2, 1));
+        r.setOnClickListener(v -> run.run());
+        return r;
+    }
+
+    /** Header of the home screen: title, refresh, menu and a search bar. */
+    private View homeHeader() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout top = new LinearLayout(this);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        top.setPadding(dp(24), dp(40), dp(12), dp(8));
+        TextView t = Ui.text(this, "Categoría", 38, Look.text(), Gravity.START);
+        top.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
+        top.addView(Ui.icon(this, R.drawable.ic_restore, () -> {
+            startScan(true);
+            Util.toast(this, "Actualizando…");
+        }), dp(52), dp(52));
+        top.addView(Ui.icon(this, R.drawable.ic_settings, this::homeMenu), dp(52), dp(52));
+        box.addView(top);
+        LinearLayout search = new LinearLayout(this);
+        search.setGravity(Gravity.CENTER_VERTICAL);
+        search.setPadding(dp(18), 0, dp(18), 0);
+        search.setBackground(Ui.round(this, Look.card(), 28));
+        ImageView mag = new ImageView(this);
+        mag.setImageResource(R.drawable.ic_search);
+        mag.setColorFilter(GREY);
+        search.addView(mag, dp(26), dp(26));
+        search.addView(Ui.text(this, "Buscar", 17, GREY, Gravity.START), new LinearLayout.LayoutParams(-2, -2));
+        ((LinearLayout.LayoutParams) search.getChildAt(1).getLayoutParams()).leftMargin = dp(10);
+        search.setOnClickListener(v -> Util.ask(this, "Buscar", "", q -> { query = q; go(SEARCH, ROOT, 0); query = q; reload(); }));
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, dp(56));
+        sp.setMargins(dp(16), dp(6), dp(16), dp(10));
+        box.addView(search, sp);
+        return box;
+    }
+
+    private void homeMenu() {
+        new Ui.Menu(this)
+                .add("Papelera de reciclaje", R.drawable.ic_trash, () -> go(TRASH, ROOT, 0))
+                .add("Análisis de almacenamiento", R.drawable.ic_usage, () -> go(ANALYSIS, ROOT, 0))
+                .add("Aplicaciones", R.drawable.ic_android, () -> go(APPS, ROOT, 0))
+                .show();
+    }
+
+    /** Bottom strip of the home screen: storage meter and the Categoría / Reciente tabs. */
+    private void buildTabs() {
+        tabs.removeAllViews();
+        boolean show = (screen == HOME || screen == RECENT) && !selecting && bar.getVisibility() != View.VISIBLE;
+        tabs.setVisibility(show ? View.VISIBLE : View.GONE);
+        list.setPadding(0, 0, 0, dp(show ? (screen == HOME ? 170 : 90) : 96));
+        if (!show) return;
+        if (screen == HOME) {
+            long[] st = storage();
+            long used = st[0] - st[1];
+            LinearLayout meter = new LinearLayout(this);
+            meter.setBackground(Ui.round(this, Look.card(), 8));
+            meter.setClipToOutline(true);
+            View fill = new View(this);
+            fill.setBackgroundColor(Ui.BLUE);
+            meter.addView(fill, new LinearLayout.LayoutParams(0, -1, (float) Math.max(used, 1)));
+            meter.addView(new View(this), new LinearLayout.LayoutParams(0, -1, (float) Math.max(st[1], 1)));
+            LinearLayout.LayoutParams ml = new LinearLayout.LayoutParams(-1, dp(8));
+            ml.setMargins(dp(20), dp(8), dp(20), dp(6));
+            tabs.addView(meter, ml);
+            LinearLayout line = new LinearLayout(this);
+            line.setGravity(Gravity.CENTER_VERTICAL);
+            line.setPadding(dp(20), 0, dp(20), dp(4));
+            line.addView(Ui.text(this, "Usado " + size(used) + " / total " + size(st[0]), 14, GREY, Gravity.START),
+                    new LinearLayout.LayoutParams(0, -2, 1));
+            TextView more = Ui.text(this, "DETALLES", 14, Ui.BLUE, Gravity.END);
+            more.setTypeface(Typeface.DEFAULT_BOLD);
+            more.setPadding(dp(8), dp(8), 0, dp(8));
+            more.setOnClickListener(v -> go(ANALYSIS, ROOT, 0));
+            line.addView(more);
+            tabs.addView(line);
         }
+        LinearLayout row = new LinearLayout(this);
+        row.addView(tab("Categoría", R.drawable.ic_folder, screen == HOME, () -> go(HOME, ROOT, 0)), new LinearLayout.LayoutParams(0, -2, 1));
+        row.addView(tab("Reciente", R.drawable.ic_recent, screen == RECENT, () -> go(RECENT, ROOT, 0)), new LinearLayout.LayoutParams(0, -2, 1));
+        tabs.addView(row);
+    }
+
+    private View tab(String name, int icon, boolean on, Runnable run) {
+        TextView t = Ui.text(this, name, 14, on ? Ui.BLUE : GREY, Gravity.CENTER);
+        t.setCompoundDrawablesWithIntrinsicBounds(0, icon, 0, 0);
+        t.setCompoundDrawableTintList(android.content.res.ColorStateList.valueOf(on ? Ui.BLUE : GREY));
+        t.setPadding(0, dp(8), 0, dp(10));
+        t.setOnClickListener(v -> { if (!on) run.run(); });
+        return t;
     }
 
     private String appsDetail() {
@@ -786,6 +980,7 @@ public class ArchiveActivity extends Activity {
     }
 
     private View headerView() {
+        if (screen == HOME && !selecting) return homeHeader();
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         String text = selecting ? picked.size() + (picked.size() == 1 ? " seleccionado" : " seleccionados") : title();
@@ -817,7 +1012,7 @@ public class ArchiveActivity extends Activity {
                         showSystem = !showSystem;
                         reload();
                     }).show()), dp(52), dp(52));
-            if (screen == FOLDER || screen == CATEGORY || screen == RECENT || screen == TRASH || screen == APPS)
+            if (screen == FOLDER || screen == CATEGORY || screen == RECENT || screen == TRASH || screen == APPS || screen == FAV || screen == SEARCH)
                 actions.addView(Ui.icon(this, R.drawable.ic_search, () ->
                         Util.ask(this, "Buscar", query, s -> { query = s; reload(); })), dp(52), dp(52));
             if (screen == FOLDER) actions.addView(Ui.icon(this, R.drawable.ic_sort, this::sortMenu), dp(52), dp(52));
@@ -1055,6 +1250,11 @@ public class ArchiveActivity extends Activity {
     }
 
     private void buttons() {
+        barContent();
+        if (tabs != null) buildTabs();
+    }
+
+    private void barContent() {
         bar.removeAllViews();
         boolean paste = !selecting && screen == FOLDER && !FileOps.clip.isEmpty();
         bar.setVisibility(selecting || paste ? View.VISIBLE : View.GONE);
@@ -1132,6 +1332,10 @@ public class ArchiveActivity extends Activity {
             buttons();
             adapter.notifyDataSetChanged();
         });
+        boolean allFav = true;
+        for (File f : sel) if (!Store.isFavorite(f)) allFav = false;
+        final boolean unfav = allFav;
+        m.add(unfav ? "Quitar de favoritos" : "Favorito", R.drawable.ic_heart, () -> { Store.setFavorite(sel, !unfav); done(false); });
         m.add("Propiedades", R.drawable.ic_info, () -> ArchiveDialogs.properties(this, sel));
         m.show();
     }
@@ -1315,6 +1519,7 @@ public class ArchiveActivity extends Activity {
 
     private void back() {
         if (selecting) { selecting = false; picked.clear(); reload(); }
+        else if (screen == SEARCH) go(HOME, ROOT, 0);
         else if (!query.isEmpty()) { query = ""; reload(); }
         else if (screen == HOME) finish();
         else if (screen == FOLDER && !isRoot(dir)) { dir = dir.getParentFile(); reload(); list.setSelection(0); }
