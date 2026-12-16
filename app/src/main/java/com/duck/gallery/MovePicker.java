@@ -161,7 +161,7 @@ final class MovePicker {
         e.cover = info.cover;
         e.count = picking ? info.direct : info.total;
         boolean container = Library.isContainer(folder);
-        if (container || picking) {
+        if (container && !picking) {
             List<File> own = Util.media(folder);
             e.cover = own.isEmpty() ? null : own.get(0);
             e.count = own.size();
@@ -219,10 +219,7 @@ final class MovePicker {
             image.setClipToOutline(true);
             if (e.cover != null) {
                 image.setScaleType(ImageView.ScaleType.CENTER_CROP);
-                pool.execute(() -> {
-                    Bitmap b = Util.load(e.cover, 200);
-                    if (b != null) image.post(() -> image.setImageBitmap(b));
-                });
+                Thumbs.load(image, e.cover, e.cover.lastModified(), 160);
             } else {
                 image.setScaleType(ImageView.ScaleType.CENTER);
                 image.setImageResource(e.folder == null ? R.drawable.ic_add : R.drawable.ic_folder);

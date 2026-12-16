@@ -42,7 +42,8 @@ public class SwipeCleanActivity extends Activity {
     private final LruCache<String, Bitmap> cache = new LruCache<>(5);
 
     private FrameLayout root, card;
-    private ImageView photo, play;
+    private ZoomImageView photo;
+    private ImageView play;
     private TextView stampDelete, stampKeep, title, sizeChip, review, counter;
     private LinearLayout strip;
     private View reviewView;
@@ -67,9 +68,9 @@ public class SwipeCleanActivity extends Activity {
 
         LinearLayout top = new LinearLayout(this);
         top.setGravity(Gravity.CENTER_VERTICAL);
-        top.setPadding(dp(8), dp(8), dp(8), 0);
-        top.addView(Ui.icon(this, R.drawable.ic_back, this::back), dp(52), dp(52));
-        title = Ui.text(this, dir.getName(), 20, Look.text(), Gravity.START);
+        top.setPadding(dp(8), dp(4), dp(8), 0);
+        top.addView(Ui.icon(this, R.drawable.ic_back, this::back), dp(48), dp(48));
+        title = Ui.text(this, dir.getName(), 18, Look.text(), Gravity.START);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         title.setMaxLines(1);
         title.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -77,37 +78,38 @@ public class SwipeCleanActivity extends Activity {
         top.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
         review = Ui.text(this, "Revisar", 16, TEAL, Gravity.CENTER);
         review.setTypeface(Typeface.DEFAULT_BOLD);
-        review.setPadding(dp(14), dp(10), dp(14), dp(10));
+        review.setPadding(dp(12), dp(8), dp(12), dp(8));
         review.setOnClickListener(v -> showReview());
         top.addView(review);
-        page.addView(top, -1, dp(60));
+        page.addView(top, -1, dp(52));
 
         strip = new LinearLayout(this);
-        strip.setPadding(dp(12), dp(8), 0, dp(8));
-        page.addView(strip, new LinearLayout.LayoutParams(-1, dp(84)));
+        strip.setPadding(dp(10), dp(4), 0, dp(4));
+        page.addView(strip, new LinearLayout.LayoutParams(-1, dp(54)));
 
         LinearLayout info = new LinearLayout(this);
         info.setGravity(Gravity.CENTER_VERTICAL);
-        info.setPadding(dp(12), dp(2), dp(12), dp(8));
+        info.setPadding(dp(10), dp(2), dp(10), dp(6));
         ImageView i = Ui.icon(this, R.drawable.ic_info, this::details);
         i.setBackground(Ui.round(this, Look.card(), 14));
-        info.addView(i, dp(52), dp(44));
-        sizeChip = Ui.text(this, "", 15, GREY(), Gravity.CENTER);
+        info.addView(i, dp(40), dp(32));
+        sizeChip = Ui.text(this, "", 13, GREY(), Gravity.CENTER);
         sizeChip.setBackground(Ui.round(this, Look.card(), 14));
-        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(0, dp(44), 1);
-        sl.leftMargin = dp(8);
+        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(0, dp(32), 1);
+        sl.leftMargin = dp(6);
         info.addView(sizeChip, sl);
-        counter = Ui.text(this, "", 15, GREY(), Gravity.CENTER);
+        counter = Ui.text(this, "", 13, GREY(), Gravity.CENTER);
         counter.setBackground(Ui.round(this, Look.card(), 14));
-        LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(0, dp(44), 1);
-        cl.leftMargin = dp(8);
+        LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(0, dp(32), 1);
+        cl.leftMargin = dp(6);
         info.addView(counter, cl);
         page.addView(info, -1, -2);
 
         card = new FrameLayout(this);
-        card.setPadding(dp(10), 0, dp(10), 0);
-        photo = new ImageView(this);
-        photo.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        card.setPadding(dp(6), 0, dp(6), 0);
+        photo = new ZoomImageView(this, null);
+        photo.pager = this::drag;
+        photo.tap = () -> { if (!reviewing && !animating && cur < files.size()) openFull(); };
         photo.setBackground(Ui.round(this, Look.card(), 22));
         photo.setClipToOutline(true);
         card.addView(photo, -1, -1);
@@ -122,14 +124,13 @@ public class SwipeCleanActivity extends Activity {
         card.addView(stampDelete);
         card.addView(stampKeep);
         page.addView(card, new LinearLayout.LayoutParams(-1, 0, 1));
-        card.setOnTouchListener(this::drag);
 
         LinearLayout buttons = new LinearLayout(this);
         buttons.setGravity(Gravity.CENTER);
-        buttons.setPadding(0, dp(10), 0, dp(14));
-        buttons.addView(round(R.drawable.ic_trash, RED, () -> decide(DELETE, -1)), lp(64));
-        buttons.addView(round(R.drawable.ic_restore, GOLD, this::undo), lp(48));
-        buttons.addView(round(R.drawable.ic_check, GREEN, () -> decide(KEEP, 1)), lp(64));
+        buttons.setPadding(0, dp(8), 0, dp(10));
+        buttons.addView(pillButton(R.drawable.ic_trash, RED, () -> decide(DELETE, -1)), pillLp());
+        buttons.addView(pillButton(R.drawable.ic_restore, GOLD, this::undo), pillLp());
+        buttons.addView(pillButton(R.drawable.ic_check, GREEN, () -> decide(KEEP, 1)), pillLp());
         page.addView(buttons, -1, -2);
 
         setContentView(root);
@@ -144,6 +145,22 @@ public class SwipeCleanActivity extends Activity {
 
     private int dp(float v) { return Ui.dp(this, v); }
     private int GREY() { return Look.light ? 0xFF666666 : 0xFF9A9A9A; }
+
+    private LinearLayout.LayoutParams pillLp() {
+        LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(dp(84), dp(42));
+        l.setMargins(dp(8), 0, dp(8), 0);
+        return l;
+    }
+
+    private View pillButton(int icon, int color, Runnable run) {
+        ImageView v = new ImageView(this);
+        v.setImageResource(icon);
+        v.setColorFilter(Color.WHITE);
+        v.setPadding(dp(27), dp(10), dp(27), dp(10));
+        v.setBackground(Ui.round(this, color, 21));
+        v.setOnClickListener(x -> { if (!reviewing && !animating) run.run(); });
+        return v;
+    }
 
     private LinearLayout.LayoutParams lp(int size) {
         LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(dp(size), dp(size));
@@ -245,9 +262,9 @@ public class SwipeCleanActivity extends Activity {
             cell.addView(im, -1, -1);
             if (state[i] != PENDING) {
                 im.setAlpha(0.55f);
-                TextView badge = Ui.text(this, state[i] == DELETE ? "🗑" : "✓", 14, Color.WHITE, Gravity.CENTER);
+                TextView badge = Ui.text(this, state[i] == DELETE ? "🗑" : "✓", 10, Color.WHITE, Gravity.CENTER);
                 badge.setBackground(Ui.round(this, state[i] == DELETE ? 0xCC222222 : 0xCC1F7A5A, 8));
-                cell.addView(badge, new FrameLayout.LayoutParams(dp(24), dp(24), Gravity.TOP | Gravity.END));
+                cell.addView(badge, new FrameLayout.LayoutParams(dp(18), dp(18), Gravity.TOP | Gravity.END));
                 View line = new View(this);
                 line.setBackgroundColor(state[i] == DELETE ? RED : GREEN);
                 cell.addView(line, new FrameLayout.LayoutParams(-1, dp(3), Gravity.BOTTOM));
@@ -259,8 +276,8 @@ public class SwipeCleanActivity extends Activity {
                 cell.setForeground(g);
             }
             cell.setOnClickListener(v -> { if (!reviewing && !animating) { cur = idx; refresh(); } });
-            LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(dp(64), dp(64));
-            l.rightMargin = dp(8);
+            LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(dp(46), dp(46));
+            l.rightMargin = dp(6);
             strip.addView(cell, l);
         }
     }
@@ -281,7 +298,8 @@ public class SwipeCleanActivity extends Activity {
                 tracker.addMovement(e);
                 return true;
             case MotionEvent.ACTION_MOVE: {
-                if (tracker != null) tracker.addMovement(e);
+                if (tracker == null) return true;
+                tracker.addMovement(e);
                 float dx = e.getRawX() - downX;
                 if (Math.abs(dx) > dp(8)) moved = true;
                 if (!moved) return true;
@@ -294,10 +312,13 @@ public class SwipeCleanActivity extends Activity {
             }
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_CANCEL: {
+                if (tracker == null) return true;
                 float dx = e.getRawX() - downX;
-                float vx = 0;
-                if (tracker != null) { tracker.computeCurrentVelocity(1000); vx = tracker.getXVelocity(); tracker.recycle(); tracker = null; }
-                if (!moved && e.getActionMasked() == MotionEvent.ACTION_UP) { openFull(); return true; }
+                tracker.computeCurrentVelocity(1000);
+                float vx = tracker.getXVelocity();
+                tracker.recycle();
+                tracker = null;
+                if (!moved) return true;
                 boolean far = Math.abs(dx) > card.getWidth() * 0.3f || (Math.abs(vx) > 1400 && Math.abs(dx) > dp(40));
                 if (far && e.getActionMasked() == MotionEvent.ACTION_UP) decide(dx < 0 ? DELETE : KEEP, dx < 0 ? -1 : 1);
                 else snapBack();

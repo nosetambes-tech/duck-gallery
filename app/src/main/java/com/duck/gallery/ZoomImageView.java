@@ -7,6 +7,7 @@ import android.graphics.drawable.Drawable;
 import android.view.GestureDetector;
 import android.view.MotionEvent;
 import android.view.ScaleGestureDetector;
+import android.view.View;
 import android.widget.ImageView;
 
 /** Photo that can be zoomed with two fingers, double tap, and moved around once zoomed. Swipes change photo when not zoomed. */
@@ -20,6 +21,11 @@ final class ZoomImageView extends ImageView {
     private final ScaleGestureDetector scaler;
     private final GestureDetector gestures;
     private float fit = 1f;
+    /** Optional: gets one-finger touches while the photo is not zoomed (used to swipe a card away). */
+    View.OnTouchListener pager;
+    /** Optional: called on a single tap (after it is clear it is not a double tap). */
+    Runnable tap;
+    private boolean paging;
 
     ZoomImageView(Context c, Swipe swipe) {
         super(c);
@@ -48,7 +54,12 @@ final class ZoomImageView extends ImageView {
             }
 
             @Override public boolean onFling(MotionEvent a, MotionEvent b, float vx, float vy) {
-                if (!zoomed() && Math.abs(vx) > Math.abs(vy)) swipe.by(vx < 0 ? 1 : -1);
+                if (swipe != null && !zoomed() && Math.abs(vx) > Math.abs(vy)) swipe.by(vx < 0 ? 1 : -1);
+                return true;
+            }
+
+            @Override public boolean onSingleTapConfirmed(MotionEvent e) {
+                if (tap != null) tap.run();
                 return true;
             }
         });
@@ -111,6 +122,20 @@ final class ZoomImageView extends ImageView {
 
     @Override public boolean onTouchEvent(MotionEvent e) {
         scaler.onTouchEvent(e);
+        if (pager != null) {
+            if (scaler.isInProgress() || e.getPointerCount() > 1 || zoomed()) {
+                if (paging) {
+                    MotionEvent c = MotionEvent.obtain(e);
+                    c.setAction(MotionEvent.ACTION_CANCEL);
+                    pager.onTouch(this, c);
+                    c.recycle();
+                    paging = false;
+                }
+            } else {
+                paging = e.getActionMasked() != MotionEvent.ACTION_UP && e.getActionMasked() != MotionEvent.ACTION_CANCEL;
+                pager.onTouch(this, e);
+            }
+        }
         if (!scaler.isInProgress()) gestures.onTouchEvent(e);
         return true;
     }
