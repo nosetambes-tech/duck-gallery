@@ -1,6 +1,11 @@
 package com.duck.gallery;
 
+import android.app.Activity;
 import android.content.Context;
+import android.graphics.drawable.ColorDrawable;
+import android.view.View;
+import java.util.ArrayList;
+import java.util.List;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -71,5 +76,99 @@ final class Ui {
         outer.setPadding(dp(c, 12), dp(c, 4), dp(c, 12), dp(c, 4));
         outer.addView(line, -1, -2);
         return outer;
+    }
+
+    /** Rounded pop-up list with an icon on each line, check marks and dividers; the same look as the gallery menu. */
+    static final class Menu {
+        private final Activity a;
+        private final List<Object[]> rows = new ArrayList<>();
+        private String title;
+
+        Menu(Activity a) { this.a = a; }
+
+        /** A title turns it into a centered card instead of a menu under the top-right corner. */
+        Menu title(String t) { title = t; return this; }
+
+        Menu add(String label, int icon, boolean on, Runnable run) {
+            rows.add(new Object[]{label, icon, on, run});
+            return this;
+        }
+
+        Menu add(String label, int icon, Runnable run) { return add(label, icon, false, run); }
+
+        Menu line() {
+            if (!rows.isEmpty() && rows.get(rows.size() - 1) != null) rows.add(null);
+            return this;
+        }
+
+        void show() {
+            int w = dp(a, title != null ? 290 : 270);
+            LinearLayout box = new LinearLayout(a);
+            box.setOrientation(LinearLayout.VERTICAL);
+            box.setBackground(round(a, Look.popup(), 26));
+            box.setPadding(0, dp(a, 8), 0, dp(a, 8));
+            if (title != null) {
+                TextView t = text(a, title, 15, 0xFF999999, Gravity.START);
+                t.setTypeface(Typeface.DEFAULT_BOLD);
+                t.setMaxLines(1);
+                t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                t.setPadding(dp(a, 22), dp(a, 10), dp(a, 22), dp(a, 8));
+                box.addView(t, -1, -2);
+            }
+            PopupWindow[] popup = new PopupWindow[1];
+            for (int i = 0; i < rows.size(); i++) {
+                Object[] r = rows.get(i);
+                if (r == null) {
+                    if (i == rows.size() - 1) continue;
+                    View line = new View(a);
+                    line.setBackgroundColor(Look.light ? 0x1F000000 : 0x26FFFFFF);
+                    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(a, 1));
+                    lp.setMargins(dp(a, 20), dp(a, 6), dp(a, 20), dp(a, 6));
+                    box.addView(line, lp);
+                    continue;
+                }
+                boolean on = (Boolean) r[2];
+                int color = on ? BLUE : Look.text();
+                LinearLayout row = new LinearLayout(a);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setPadding(dp(a, 14), 0, dp(a, 14), 0);
+                if (on) row.setBackground(round(a, Look.active(), 16));
+                int res = (Integer) r[1];
+                if (res != 0) {
+                    ImageView ic = new ImageView(a);
+                    ic.setImageResource(res);
+                    ic.setColorFilter(color);
+                    row.addView(ic, dp(a, 22), dp(a, 22));
+                }
+                TextView label = text(a, (String) r[0], 16, color, Gravity.START);
+                label.setPadding(res != 0 ? dp(a, 16) : dp(a, 8), 0, 0, 0);
+                row.addView(label, new LinearLayout.LayoutParams(0, -2, 1));
+                if (on) row.addView(text(a, "✓", 17, BLUE, Gravity.CENTER));
+                Runnable run = (Runnable) r[3];
+                row.setOnClickListener(v -> { popup[0].dismiss(); run.run(); });
+                LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, dp(a, 48));
+                rp.setMargins(dp(a, 8), dp(a, 1), dp(a, 8), dp(a, 1));
+                box.addView(row, rp);
+            }
+            ScrollView sv = new ScrollView(a);
+            sv.setVerticalScrollBarEnabled(false);
+            sv.addView(box, -1, -2);
+            box.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED);
+            int max = (int) (a.getResources().getDisplayMetrics().heightPixels * 0.72f);
+            PopupWindow p = new PopupWindow(sv, w, Math.min(box.getMeasuredHeight(), max), true);
+            popup[0] = p;
+            p.setElevation(dp(a, 16));
+            p.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            boolean center = title != null;
+            sv.setPivotX(center ? w / 2f : w);
+            sv.setPivotY(center ? box.getMeasuredHeight() / 2f : 0);
+            sv.setScaleX(0.85f);
+            sv.setScaleY(0.85f);
+            sv.setAlpha(0f);
+            View decor = a.getWindow().getDecorView();
+            if (center) p.showAtLocation(decor, Gravity.CENTER, 0, 0);
+            else p.showAtLocation(decor, Gravity.TOP | Gravity.END, dp(a, 10), dp(a, 84));
+            sv.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(140).start();
+        }
     }
 }

@@ -416,30 +416,37 @@ public class NotesActivity extends Activity {
     }
 
     private void sortDialog() {
-        new AlertDialog.Builder(this).setSingleChoiceItems(SORTS, sort, (d, i) -> {
-            sort = i;
-            prefs.edit().putInt("sort", i).apply();
-            d.dismiss();
-            showList();
-        }).show();
+        Ui.Menu m = new Ui.Menu(this);
+        for (int i = 0; i < SORTS.length; i++) {
+            final int k = i;
+            m.add(SORTS[i], i % 2 == 0 ? R.drawable.ic_sort : R.drawable.ic_sort, sort == i, () -> {
+                sort = k;
+                prefs.edit().putInt("sort", k).apply();
+                showList();
+            });
+            if (i == 1 || i == 3) m.line();
+        }
+        m.show();
     }
 
     private void overflow(List<Note> notes) {
-        String[] items = {"Disposición: " + (grid ? "cuadrícula" : "lista") + " (cambiar)",
-                (showHidden ? "☑" : "☐") + "  Mostrar notas ocultas", "Seleccionar todo"};
-        new AlertDialog.Builder(this).setItems(items, (d, i) -> {
-            if (i == 0) {
-                grid = !grid;
-                prefs.edit().putBoolean("grid", grid).apply();
-            } else if (i == 1) {
-                showHidden = !showHidden;
-                prefs.edit().putBoolean("hidden", showHidden).apply();
-            } else {
-                selecting = true;
-                for (Note n : notes) selected.add(n.id);
-            }
-            showList();
-        }).show();
+        new Ui.Menu(this)
+                .add("Disposición: " + (grid ? "cuadrícula" : "lista"), R.drawable.ic_albums, () -> {
+                    grid = !grid;
+                    prefs.edit().putBoolean("grid", grid).apply();
+                    showList();
+                })
+                .add("Mostrar notas ocultas", R.drawable.ic_lock, showHidden, () -> {
+                    showHidden = !showHidden;
+                    prefs.edit().putBoolean("hidden", showHidden).apply();
+                    showList();
+                })
+                .line()
+                .add("Seleccionar todo", R.drawable.ic_check, () -> {
+                    selecting = true;
+                    for (Note n : notes) selected.add(n.id);
+                    showList();
+                }).show();
     }
 
     private int cardColor(int c) {
@@ -1032,63 +1039,51 @@ public class NotesActivity extends Activity {
     // ---- Menu, colour, tags, reminder, export ----
 
     private void menu() {
-        List<String> names = new ArrayList<>();
-        List<Runnable> runs = new ArrayList<>();
+        Ui.Menu m = new Ui.Menu(this);
         boolean trashed = meta.containsKey("del");
         if (trashed) {
-            names.add("Restaurar");
-            runs.add(() -> { setMeta("del", null); persist(); showList(); Util.toast(this, "Nota restaurada"); });
-            names.add("Eliminar para siempre");
-            runs.add(() -> Util.confirm(this, "¿Eliminar esta nota para siempre?", () -> {
+            m.add("Restaurar", R.drawable.ic_restore, () -> { setMeta("del", null); persist(); showList(); Util.toast(this, "Nota restaurada"); });
+            m.add("Eliminar para siempre", R.drawable.ic_trash, () -> Util.confirm(this, "¿Eliminar esta nota para siempre?", () -> {
                 eraseNote(this, id);
                 editing = false;
                 showList();
             }));
         } else {
-            names.add(checklist ? "Convertir a texto" : "Convertir a lista");
-            runs.add(this::toggleList);
-            names.add(meta.containsKey("arch") ? "Desarchivar" : "Archivar");
-            runs.add(() -> {
+            m.add(checklist ? "Convertir a texto" : "Convertir a lista", R.drawable.ic_checklist, this::toggleList);
+            m.add(meta.containsKey("arch") ? "Desarchivar" : "Archivar", R.drawable.ic_archive, () -> {
                 boolean was = meta.containsKey("arch");
                 setMeta("arch", was ? null : "1");
                 if (!was) NoteAlarm.cancel(this, id);
                 close();
                 Util.toast(this, was ? "Nota desarchivada" : "Nota archivada");
             });
-            names.add("Eliminar");
-            runs.add(() -> {
+            m.add("Eliminar", R.drawable.ic_trash, () -> {
                 setMeta("del", "1");
                 setMeta("pin", null);
                 NoteAlarm.cancel(this, id);
                 close();
                 Util.toast(this, "Nota movida a Eliminadas");
             });
-            names.add((meta.containsKey("hid") ? "☑" : "☐") + "  Ocultar");
-            runs.add(() -> setMeta("hid", meta.containsKey("hid") ? null : "1"));
-            names.add((meta.containsKey("keep") ? "☑" : "☐") + "  Pantalla siempre activa");
-            runs.add(() -> {
+            m.line();
+            m.add("Ocultar", R.drawable.ic_lock, meta.containsKey("hid"), () -> setMeta("hid", meta.containsKey("hid") ? null : "1"));
+            m.add("Pantalla siempre activa", R.drawable.ic_info, meta.containsKey("keep"), () -> {
                 boolean on = !meta.containsKey("keep");
                 setMeta("keep", on ? "1" : null);
                 if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                 else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             });
-            names.add("Cambiar color");
-            runs.add(this::colorDialog);
-            names.add("Adjuntar archivos");
-            runs.add(() -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-                    .setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), PICK_FILE));
-            names.add(rec != null ? "Detener grabación" : "Grabar audio");
-            runs.add(this::toggleRecording);
-            names.add("Hacer una foto");
-            runs.add(this::takePhoto);
-            names.add("Etiquetas");
-            runs.add(this::noteTagsDialog);
+            m.add("Cambiar color", R.drawable.ic_palette, this::colorDialog);
+            m.add("Etiquetas", R.drawable.ic_hash, this::noteTagsDialog);
+            m.line();
+            m.add("Adjuntar archivos", R.drawable.ic_file, () -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                    .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), PICK_FILE));
+            m.add(rec != null ? "Detener grabación" : "Grabar audio", R.drawable.ic_mic, this::toggleRecording);
+            m.add("Hacer una foto", R.drawable.ic_camera, this::takePhoto);
         }
-        names.add("Exportar");
-        runs.add(this::export);
-        names.add("Compartir");
-        runs.add(this::share);
-        new AlertDialog.Builder(this).setItems(names.toArray(new String[0]), (d, i) -> runs.get(i).run()).show();
+        m.line();
+        m.add("Exportar", R.drawable.ic_download, this::export);
+        m.add("Compartir", R.drawable.ic_send, this::share);
+        m.show();
     }
 
     private void colorDialog() {
@@ -1130,13 +1125,13 @@ public class NotesActivity extends Activity {
     private void alarmDialog() {
         if (alarmTime() > System.currentTimeMillis()) {
             String when = DateFormat.format("d MMM yyyy, HH:mm", alarmTime()).toString();
-            new AlertDialog.Builder(this).setTitle("Recordatorio: " + when).setItems(new String[]{"Cambiar", "Quitar"}, (d, i) -> {
-                if (i == 1) {
-                    setMeta("alarm", null);
-                    NoteAlarm.cancel(this, id);
-                    buildEditorKeep();
-                } else pickAlarm();
-            }).show();
+            new Ui.Menu(this).title("Recordatorio: " + when)
+                    .add("Cambiar", R.drawable.ic_edit, this::pickAlarm)
+                    .add("Quitar", R.drawable.ic_trash, () -> {
+                        setMeta("alarm", null);
+                        NoteAlarm.cancel(this, id);
+                        buildEditorKeep();
+                    }).show();
         } else pickAlarm();
     }
 
@@ -1349,14 +1344,11 @@ public class NotesActivity extends Activity {
     }
 
     private void photoDialog() {
-        new AlertDialog.Builder(this).setItems(new String[]{"Tomar foto", "Elegir de la galería"}, (d, i) -> {
-            if (i == 1) {
-                startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-                        .setType("image/*"), PICK_PHOTO);
-                return;
-            }
-            takePhoto();
-        }).show();
+        new Ui.Menu(this).title("Añadir imagen")
+                .add("Tomar foto", R.drawable.ic_camera, this::takePhoto)
+                .add("Elegir de la galería", R.drawable.ic_photos, () -> startActivityForResult(
+                        new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"), PICK_PHOTO))
+                .show();
     }
 
     private void takePhoto() {

@@ -458,21 +458,24 @@ public class ArchiveActivity extends Activity {
     }
 
     private void appDialog(AppItem a) {
-        String[] names = {"Abrir", "Información de la app", "Extraer APK (elige el nombre)", "Desinstalar"};
-        new AlertDialog.Builder(this).setTitle(a.label).setItems(names, (d, i) -> {
-            try {
-                if (i == 0) {
+        new Ui.Menu(this).title(a.label)
+                .add("Abrir", R.drawable.ic_android, () -> {
                     Intent l = getPackageManager().getLaunchIntentForPackage(a.pkg);
-                    if (l == null) Util.toast(this, "Esta app no se puede abrir");
-                    else startActivity(l);
-                } else if (i == 1) {
-                    startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + a.pkg)));
-                } else if (i == 2) extractApk(a);
-                else startActivity(new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + a.pkg)));
-            } catch (RuntimeException e) {
-                Util.toast(this, "No se pudo completar la acción");
-            }
-        }).show();
+                    try {
+                        if (l == null) Util.toast(this, "Esta app no se puede abrir");
+                        else startActivity(l);
+                    } catch (RuntimeException e) { Util.toast(this, "No se pudo abrir"); }
+                })
+                .add("Información de la app", R.drawable.ic_info, () -> {
+                    try { startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + a.pkg))); }
+                    catch (RuntimeException e) { Util.toast(this, "No se pudo abrir"); }
+                })
+                .add("Extraer APK con otro nombre", R.drawable.ic_download, () -> extractApk(a))
+                .line()
+                .add("Desinstalar", R.drawable.ic_trash, () -> {
+                    try { startActivity(new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + a.pkg))); }
+                    catch (RuntimeException e) { Util.toast(this, "No se puede desinstalar"); }
+                }).show();
     }
 
     /** Copies the app's APK to Download/Apps under a name the person picks. */
@@ -809,11 +812,11 @@ public class ArchiveActivity extends Activity {
                     Util.toast(this, "Actualizando…");
                 }), dp(52), dp(52));
             }
-            if (screen == APPS) actions.addView(Ui.icon(this, R.drawable.ic_more, () -> {
-                showSystem = !showSystem;
-                Util.toast(this, showSystem ? "Mostrando también las apps del sistema" : "Ocultando las apps del sistema");
-                reload();
-            }), dp(52), dp(52));
+            if (screen == APPS) actions.addView(Ui.icon(this, R.drawable.ic_more, () ->
+                    new Ui.Menu(this).add("Mostrar apps del sistema", R.drawable.ic_android, showSystem, () -> {
+                        showSystem = !showSystem;
+                        reload();
+                    }).show()), dp(52), dp(52));
             if (screen == FOLDER || screen == CATEGORY || screen == RECENT || screen == TRASH || screen == APPS)
                 actions.addView(Ui.icon(this, R.drawable.ic_search, () ->
                         Util.ask(this, "Buscar", query, s -> { query = s; reload(); })), dp(52), dp(52));
@@ -963,13 +966,12 @@ public class ArchiveActivity extends Activity {
     // ---- Adding ----
 
     private void addMenu() {
-        new AlertDialog.Builder(this).setItems(new String[]{"Importar archivos", "Nueva carpeta"}, (d, i) -> {
-            if (i == 0) {
-                Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-                        .setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
-                startActivityForResult(pick, PICK);
-            } else newFolder(dir, this::reload);
-        }).show();
+        new Ui.Menu(this)
+                .add("Importar archivos", R.drawable.ic_download, () -> startActivityForResult(
+                        new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                                .setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), PICK))
+                .add("Nueva carpeta", R.drawable.ic_folder, () -> newFolder(dir, this::reload))
+                .show();
     }
 
     private void newFolder(File in, Runnable done) {
