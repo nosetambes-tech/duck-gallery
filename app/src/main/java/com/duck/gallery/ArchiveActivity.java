@@ -47,7 +47,7 @@ public class ArchiveActivity extends Activity {
         final int[] count = new int[6];
         final List<Entry> recent = new ArrayList<>();
         long dlSize, recentSize, trashSize;
-        int dlCount, trashCount, appCount;
+        int dlCount, trashCount, appCount, recentCount;
         PriorityQueue<Entry> big = new PriorityQueue<>(32, (a, b) -> Long.compare(a.size, b.size));
         Scan() { for (int i = 0; i < 6; i++) cat.add(new ArrayList<>()); }
     }
@@ -108,7 +108,11 @@ public class ArchiveActivity extends Activity {
                 s.count[c]++;
                 if (c != OTH) s.cat.get(c).add(e);
                 if (e.f.getPath().startsWith(download)) { s.dlSize += e.size; s.dlCount++; }
-                if (e.time > weekAgo) { s.recent.add(e); s.recentSize += e.size; }
+                if (e.time > weekAgo) {
+                    s.recentCount++;
+                    s.recentSize += e.size;
+                    if (s.recent.size() < 5000) s.recent.add(e); // enough to browse; keeps memory low
+                }
                 if (s.big.size() < 30) s.big.add(e);
                 else if (e.size > s.big.peek().size) { s.big.poll(); s.big.add(e); }
                 return java.nio.file.FileVisitResult.CONTINUE;
@@ -139,6 +143,7 @@ public class ArchiveActivity extends Activity {
         LinearLayout line;
         ImageView icon;
         TextView name, detail, check;
+        int lineBg, iconBg;
     }
 
     @Override protected void onCreate(Bundle state) {
@@ -159,6 +164,8 @@ public class ArchiveActivity extends Activity {
         list.setSelector(android.R.color.transparent);
         list.setClipToPadding(false);
         list.setPadding(0, 0, 0, dp(96));
+        list.setScrollingCacheEnabled(false);
+        list.setAnimationCacheEnabled(false);
         adapter = new BaseAdapter() {
             public int getCount() { return items.size() + 1; }
             public Object getItem(int i) { return i; }
@@ -217,6 +224,7 @@ public class ArchiveActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        volAt = 0;
         startScan(false);
         if (screen == APPS) appList = null; // an app may have been installed or removed meanwhile
         if (adapter != null) reload();
@@ -225,8 +233,14 @@ public class ArchiveActivity extends Activity {
     private int dp(float v) { return Ui.dp(this, v); }
 
     /** USB drives and SD cards that are plugged in right now. */
+    private List<File> volCache;
+    private long volAt;
+
     private List<File> volumes() {
+        if (volCache != null && System.currentTimeMillis() - volAt < 4000) return volCache;
         List<File> out = new ArrayList<>();
+        volCache = out;
+        volAt = System.currentTimeMillis();
         try {
             File[] mine = getExternalFilesDirs(null);
             if (mine != null) for (File d : mine) {
@@ -262,6 +276,40 @@ public class ArchiveActivity extends Activity {
     private File volumeOf(File f) {
         for (File v : volumes()) if (f.getPath().startsWith(v.getPath() + "/") || f.equals(v)) return v;
         return ROOT;
+    }
+
+    /** {total, free} of the phone's own storage. The system reports the real size of the chip (e.g. 128 GB), not just the user partition. */
+    private long[] storage() {
+        try {
+            android.app.usage.StorageStatsManager ss = (android.app.usage.StorageStatsManager) getSystemService(STORAGE_STATS_SERVICE);
+            long t = ss.getTotalBytes(android.os.storage.StorageManager.UUID_DEFAULT);
+            long f = ss.getFreeBytes(android.os.storage.StorageManager.UUID_DEFAULT);
+            if (t > 0 && f >= 0 && f <= t) return new long[]{t, f};
+        } catch (IOException | RuntimeException ignored) { }
+        StatFs fs = new StatFs(ROOT.getPath());
+        return new long[]{fs.getTotalBytes(), fs.getAvailableBytes()};
+    }
+
+    private View storageCard() {
+        long[] st = storage();
+        long used = st[0] - st[1];
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(20), dp(4), dp(20), dp(12));
+        box.addView(Ui.text(this, size(used) + " usados de " + size(st[0]), 18, Look.text(), Gravity.START));
+        TextView sub = Ui.text(this, size(st[1]) + " libres  ·  " + Math.round(100f * used / Math.max(1, st[0])) + "% ocupado",
+                13, GREY, Gravity.START);
+        sub.setPadding(0, dp(2), 0, dp(10));
+        box.addView(sub);
+        LinearLayout meter = new LinearLayout(this);
+        meter.setBackground(Ui.round(this, Look.card(), 8));
+        meter.setClipToOutline(true);
+        View fill = new View(this);
+        fill.setBackgroundColor(Ui.BLUE);
+        meter.addView(fill, new LinearLayout.LayoutParams(0, -1, (float) Math.max(used, 1)));
+        meter.addView(new View(this), new LinearLayout.LayoutParams(0, -1, (float) Math.max(st[1], 1)));
+        box.addView(meter, new LinearLayout.LayoutParams(-1, dp(14)));
+        return box;
     }
 
     private boolean hasAccess() {
@@ -426,6 +474,7 @@ public class ArchiveActivity extends Activity {
             case HOME: buildHome(s); break;
             case FOLDER: {
                 if (!dir.isDirectory()) dir = ROOT;
+                if (dir.equals(ROOT) && q.isEmpty()) items.add(storageCard());
                 File[] all = dir.listFiles();
                 List<File> folders = new ArrayList<>(), files = new ArrayList<>();
                 if (all != null) for (File f : all) {
@@ -518,12 +567,12 @@ public class ArchiveActivity extends Activity {
             w.addView(t);
             items.add(w);
         }
-        StatFs fs = new StatFs(ROOT.getPath());
-        long total = fs.getTotalBytes(), used = total - fs.getAvailableBytes();
+        long[] st = storage();
+        long total = st[0], used = total - st[1];
         String usedText = size(used) + " / " + size(total);
         String dl = s == null ? "Calculando…" : size(s.dlSize) + " (" + s.dlCount + ")";
         String pct = total == 0 ? "" : Math.round(100f * used / total) + "% utilizado";
-        String recent = s == null ? "Calculando…" : size(s.recentSize) + " (" + s.recent.size() + ")";
+        String recent = s == null ? "Calculando…" : size(s.recentSize) + " (" + s.recentCount + ")";
         long trashSize = s == null ? 0 : s.trashSize;
         int trashCount = s == null ? 0 : s.trashCount;
 
@@ -612,8 +661,8 @@ public class ArchiveActivity extends Activity {
     }
 
     private void buildAnalysis(Scan s) {
-        StatFs fs = new StatFs(ROOT.getPath());
-        long total = fs.getTotalBytes(), free = fs.getAvailableBytes(), used = total - free;
+        long[] st = storage();
+        long total = st[0], free = st[1], used = total - free;
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(20), dp(4), dp(20), dp(8));
@@ -779,14 +828,15 @@ public class ArchiveActivity extends Activity {
             outer.setTag(h);
         }
         boolean on = picked.contains(f);
-        h.line.setBackground(Ui.round(this, on ? 0x554A9BFF : Look.card(), 18));
+        int lineColor = on ? 0x554A9BFF : Look.card();
+        if (h.lineBg != lineColor) { h.line.setBackground(Ui.round(this, lineColor, 18)); h.lineBg = lineColor; }
         int c = categoryOf(f);
         boolean visual = c == IMG || c == VID;
         if (visual) {
             h.icon.setColorFilter(null);
             h.icon.setPadding(0, 0, 0, 0);
             h.icon.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            h.icon.setBackground(Ui.round(this, 0xFF333333, 10));
+            if (h.iconBg != 0xFF333333) { h.icon.setBackground(Ui.round(this, 0xFF333333, 10)); h.iconBg = 0xFF333333; }
             h.icon.setClipToOutline(true);
             Thumbs.load(h.icon, f, ftime >= 0 ? ftime : f.lastModified(), 160);
         } else {
@@ -796,7 +846,8 @@ public class ArchiveActivity extends Activity {
             h.icon.setImageResource(f.isDirectory() ? R.drawable.ic_folder : CAT_ICONS[c]);
             h.icon.setColorFilter(Color.WHITE);
             h.icon.setPadding(dp(9), dp(9), dp(9), dp(9));
-            h.icon.setBackground(Ui.round(this, f.isDirectory() ? 0xFFF0A93B : CAT_COLORS[c], 12));
+            int ic = f.isDirectory() ? 0xFFF0A93B : CAT_COLORS[c];
+            if (h.iconBg != ic) { h.icon.setBackground(Ui.round(this, ic, 12)); h.iconBg = ic; }
         }
         String name = f.getName();
         if (screen == TRASH && name.indexOf('_') > 0) name = name.substring(name.indexOf('_') + 1);

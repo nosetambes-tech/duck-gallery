@@ -59,7 +59,7 @@ public class ViewerActivity extends Activity {
         root.setFitsSystemWindows(true);
 
         FrameLayout stage = new FrameLayout(this);
-        image = new ImageView(this);
+        image = new ZoomImageView(this, by -> step(by));
         video = new VideoView(this);
         stage.addView(image, -1, -1);
         stage.addView(video, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
@@ -102,7 +102,6 @@ public class ViewerActivity extends Activity {
                 return true;
             }
         });
-        image.setOnTouchListener((v, e) -> g.onTouchEvent(e));
 
         // Videos: swipe to change, tap for the controls, hold and slide to go forward or back.
         GestureDetector vg = new GestureDetector(this, new GestureDetector.SimpleOnGestureListener() {

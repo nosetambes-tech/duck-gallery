@@ -1271,7 +1271,7 @@ public class MainActivity extends Activity {
             }
             c.label.setText(name(f) + "\n" + info[1]);
         } else {
-            thumbnail(c.image, f);
+            thumbnail(c.image, f, Math.max(160, getResources().getDisplayMetrics().widthPixels / columns()));
             boolean video = Util.isVideo(f), gif = Util.isGif(f);
             c.badge.setVisibility(video || gif ? View.VISIBLE : View.GONE);
             c.badge.setText(video ? "▶" : "GIF");
