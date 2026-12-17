@@ -496,25 +496,20 @@ public class SwipeCleanActivity extends Activity {
         LinearLayout actions = new LinearLayout(this);
         actions.setPadding(dp(14), dp(12), dp(14), dp(16));
         actions.setBackgroundColor(Look.background());
-        TextView toTrash = pill("A la papelera", TEAL, TEAL, true);
         TextView go = pill("", RED, Color.WHITE, false);
-        LinearLayout.LayoutParams a1 = new LinearLayout.LayoutParams(0, dp(54), 1);
-        a1.rightMargin = dp(10);
-        actions.addView(toTrash, a1);
-        actions.addView(go, new LinearLayout.LayoutParams(0, dp(54), 1));
+        actions.addView(go, new LinearLayout.LayoutParams(-1, dp(54)));
         v.addView(actions, -1, -2);
 
         refreshBar = () -> {
             int n = marked.size();
             long bytes = 0;
             for (File f : marked) bytes += f.length();
-            q.setText(n == 1 ? "¿Eliminar 1 archivo para siempre?" : "¿Eliminar " + n + " archivos para siempre?");
-            sub.setText(Formatter.formatFileSize(this, bytes) + " se liberarán");
-            go.setText("Eliminar " + n);
+            q.setText(n == 1 ? "¿Enviar 1 archivo a la papelera?" : "¿Enviar " + n + " archivos a la papelera?");
+            sub.setText(Formatter.formatFileSize(this, bytes) + " · podrás restaurarlos desde la papelera");
+            go.setText("Enviar " + n + " a la papelera");
         };
         refreshBar.run();
-        go.setOnClickListener(x -> finishWith(marked, true));
-        toTrash.setOnClickListener(x -> finishWith(marked, false));
+        go.setOnClickListener(x -> finishWith(marked));
         reviewView = v;
         root.addView(v, -1, -1);
     }
@@ -534,18 +529,12 @@ public class SwipeCleanActivity extends Activity {
         if (cur >= files.size()) { cur = files.size() - 1; refresh(); }
     }
 
-    private void finishWith(List<File> marked, boolean forever) {
-        List<File> go = new ArrayList<>();
-        go.addAll(marked);
+    private void finishWith(List<File> marked) {
+        List<File> go = new ArrayList<>(marked);
         if (go.isEmpty()) { Util.toast(this, "No hay nada seleccionado"); return; }
-        int failed = 0;
-        if (forever) {
-            Store.setFavorite(go, false);
-            for (File f : go) if (!f.delete() && f.exists()) failed++;
-            Util.scan(this, go.toArray(new File[0]));
-        } else failed = Store.trash(this, go);
+        int failed = Store.trash(this, go);
         int ok = go.size() - failed;
-        Util.toast(this, (forever ? "Eliminados: " : "Enviados a la papelera: ") + ok + (failed > 0 ? " (fallaron " + failed + ")" : ""));
+        Util.toast(this, "Enviados a la papelera: " + ok + (failed > 0 ? " (fallaron " + failed + ")" : ""));
         finish();
     }
 

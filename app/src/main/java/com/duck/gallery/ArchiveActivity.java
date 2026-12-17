@@ -28,7 +28,7 @@ public class ArchiveActivity extends Activity {
     private static final int PICK = 7;
     private static final int HOME = 0, FOLDER = 1, CATEGORY = 2, ANALYSIS = 3, TRASH = 4, RECENT = 5, APPS = 6, FAV = 7, SEARCH = 8;
     static final int IMG = 0, AUD = 1, VID = 2, DOC = 3, APP = 4, OTH = 5;
-    private static final String[] CAT_NAMES = {"Imágenes", "Audio", "Videos", "Documentos", "Aplicaciones", "Otros"};
+    private static final String[] CAT_NAMES = {"Imágenes", "Audio", "Videos", "Documentos", "Aplicaciones", "Archivos"};
     static final int[] CAT_ICONS = {R.drawable.ic_photos, R.drawable.ic_audio, R.drawable.ic_video,
             R.drawable.ic_note, R.drawable.ic_android, R.drawable.ic_file};
     static final int[] CAT_COLORS = {0xFF8E44C8, 0xFF1F9E8F, 0xFFE0434B, 0xFF2F7DE1, 0xFF7CB342, 0xFF8E8E93};
@@ -89,7 +89,7 @@ public class ArchiveActivity extends Activity {
         int c = classify(f.getName());
         s.size[c] += size;
         s.count[c]++;
-        if (c != OTH) s.cat.get(c).add(e);
+        if (c != OTH || s.cat.get(c).size() < 20000) s.cat.get(c).add(e);
         if (f.getPath().startsWith(download)) { s.dlSize += size; s.dlCount++; }
         if (time > weekAgo) {
             s.recentCount++;
@@ -675,13 +675,13 @@ public class ArchiveActivity extends Activity {
         LinearLayout quick = new LinearLayout(this);
         quick.setPadding(dp(14), dp(14), dp(14), dp(12));
         quick.setBackground(Ui.round(this, Look.card(), 26));
-        quick.addView(smallTile(R.drawable.ic_heart, 0xFFEF5A6F, "Favoritos", String.valueOf(favorites().size()), () -> go(FAV, ROOT, 0)));
+        quick.addView(smallTile(R.drawable.ic_heart, 0xFFEF5A6F, "Favoritos", String.valueOf(favorites().size()), () -> go(FAV, ROOT, 0)), new LinearLayout.LayoutParams(0, -2, 1));
         quick.addView(smallTile(R.drawable.ic_download, 0xFFF0A93B, "Descargas", s == null ? "…" : String.valueOf(s.dlCount), () -> {
             File d = new File(ROOT, "Download");
             d.mkdirs();
             go(FOLDER, d, 0);
-        }));
-        quick.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
+        }), new LinearLayout.LayoutParams(0, -2, 1));
+        quick.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 2));
         items.add(card(quick, 6));
 
         LinearLayout places = new LinearLayout(this);
@@ -716,18 +716,22 @@ public class ArchiveActivity extends Activity {
         return w;
     }
 
+    private void fit(TextView t) {
+        t.setMaxLines(1);
+        t.setAutoSizeTextTypeUniformWithConfiguration(10, 17, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+    }
+
     /** Category tile: name and count on top, a colored glyph in the bottom corner. */
     private View bigTile(int icon, int color, String name, String count, Runnable run) {
         FrameLayout t = new FrameLayout(this);
         t.setBackground(Ui.round(this, Look.card(), 24));
         LinearLayout words = new LinearLayout(this);
         words.setOrientation(LinearLayout.VERTICAL);
-        words.setPadding(dp(14), dp(12), dp(6), 0);
+        words.setPadding(dp(12), dp(12), dp(8), 0);
         TextView n = Ui.text(this, name, 15, Look.text(), Gravity.START);
         n.setTypeface(Typeface.DEFAULT_BOLD);
-        n.setMaxLines(1);
-        n.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        words.addView(n);
+        fit(n);
+        words.addView(n, new LinearLayout.LayoutParams(-1, dp(22)));
         words.addView(Ui.text(this, count, 13, GREY, Gravity.START));
         t.addView(words, -1, -2);
         ImageView i = new ImageView(this);
@@ -746,14 +750,15 @@ public class ArchiveActivity extends Activity {
         LinearLayout t = new LinearLayout(this);
         t.setOrientation(LinearLayout.VERTICAL);
         t.setGravity(Gravity.CENTER_HORIZONTAL);
-        t.setPadding(dp(14), dp(2), dp(14), dp(2));
+        t.setPadding(dp(4), dp(2), dp(4), dp(2));
         ImageView i = new ImageView(this);
         i.setImageResource(icon);
         i.setColorFilter(color);
         t.addView(i, dp(40), dp(40));
         TextView n = Ui.text(this, name, 14, Look.text(), Gravity.CENTER);
         n.setPadding(0, dp(4), 0, 0);
-        t.addView(n);
+        fit(n);
+        t.addView(n, new LinearLayout.LayoutParams(-1, dp(26)));
         t.addView(Ui.text(this, count, 13, GREY, Gravity.CENTER));
         t.setOnClickListener(v -> run.run());
         return t;
@@ -958,7 +963,7 @@ public class ArchiveActivity extends Activity {
             name.setPadding(dp(14), 0, 0, 0);
             line.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
             line.addView(Ui.text(this, size(s.size[c]) + "  (" + s.count[c] + ")", 14, GREY, Gravity.END));
-            if (c != OTH) line.setOnClickListener(v -> { if (cc == APP) go(APPS, ROOT, 0); else go(CATEGORY, ROOT, cc); });
+            line.setOnClickListener(v -> { if (cc == APP) go(APPS, ROOT, 0); else go(CATEGORY, ROOT, cc); });
             items.add(line);
         }
         if (rest > 0) {

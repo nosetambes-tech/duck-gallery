@@ -19,6 +19,12 @@ android {
         versionCode((System.getenv('GITHUB_RUN_NUMBER') ?: '1') as int)
         versionName '1.0'
     }
+    buildTypes {
+        debug {
+            debuggable false   // a debuggable app runs noticeably slower
+            crunchPngs false
+        }
+    }
     packaging {
         resources {
             excludes += ['META-INF/LICENSE*', 'META-INF/NOTICE*', 'META-INF/DEPENDENCIES', 'META-INF/INDEX.LIST',
