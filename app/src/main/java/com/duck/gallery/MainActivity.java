@@ -525,6 +525,14 @@ public class MainActivity extends Activity {
         rows.add(wrap(setting(R.drawable.ic_storage, 0xFF4CBB50, "Almacenamiento",
                 String.format(Locale.US, "%.1f GB libres de %.1f GB",
                         s.getAvailableBytes() / 1e9, s.getTotalBytes() / 1e9), () -> { })));
+        rows.add(wrap(setting(R.drawable.ic_lock, 0xFF2BB3A3, "Metadatos al compartir",
+                Shares.always(this) ? "Siempre se quitan" : "Preguntar cada vez", () ->
+                new AlertDialog.Builder(this).setTitle("Al compartir una foto")
+                        .setSingleChoiceItems(new String[]{"Preguntar cada vez", "Quitar siempre los metadatos"}, Shares.always(this) ? 1 : 0, (d, i) -> {
+                            d.dismiss();
+                            Shares.setAlways(this, i == 1);
+                            build();
+                        }).show())));
         rows.add(wrap(setting(R.drawable.ic_info, 0xFF8E8E93, "Información", "Archivitos", () ->
                 new AlertDialog.Builder(this).setIcon(R.drawable.duck_logo).setTitle("Archivitos")
                         .setMessage("Tu galería con pato. 🦆").setPositiveButton("Cerrar", null).show())));
@@ -731,23 +739,29 @@ public class MainActivity extends Activity {
         });
     }
 
-    private void menuSheet() {
-        Dialog sheet = new Dialog(this);
-        sheet.requestWindowFeature(Window.FEATURE_NO_TITLE);
-        GridLayout grid = new GridLayout(this);
-        grid.setColumnCount(4);
-        grid.setBackground(round(Look.card(), 30));
-        grid.setPadding(dp(8), dp(16), dp(8), dp(8));
-        int width = getResources().getDisplayMetrics().widthPixels - dp(24);
-        Object[][] entries = {
+    private static final int MUSIC = 96, DOCS = 95;
+
+    private void fillMenu(GridLayout grid, Dialog sheet, int width) {
+        grid.removeAllViews();
+        List<Object[]> entries = new ArrayList<>(Arrays.asList(new Object[][]{
                 {"Videos", R.drawable.ic_video, VIDEOS},
                 {"Favoritos", R.drawable.ic_heart, FAVORITES},
                 {"Recientes", R.drawable.ic_recent, RECENT},
                 {"Papelera", R.drawable.ic_trash, TRASH},
                 {"Limpiar", R.drawable.ic_swipe, CLEAN},
                 {"Notas", R.drawable.ic_note, NOTES},
+                {"Música", R.drawable.ic_music, MUSIC},
+                {"Documentos", R.drawable.ic_doc, DOCS},
                 {"Archivador", R.drawable.ic_archive, ARCHIVE},
-                {"Ajustes", R.drawable.ic_settings, SETTINGS}};
+                {"Ajustes", R.drawable.ic_settings, SETTINGS}}));
+        final List<Integer> order = new ArrayList<>();
+        for (String p : getPreferences(MODE_PRIVATE).getString("menuOrder", "").split(",")) {
+            try { if (!p.isEmpty()) order.add(Integer.parseInt(p)); } catch (NumberFormatException ignored) { }
+        }
+        entries.sort((x, y) -> {
+            int i = order.indexOf((Integer) x[2]), j = order.indexOf((Integer) y[2]);
+            return Integer.compare(i < 0 ? 1000 : i, j < 0 ? 1000 : j);
+        });
         for (Object[] e : entries) {
             LinearLayout item = new LinearLayout(this);
             item.setOrientation(LinearLayout.VERTICAL);
@@ -764,13 +778,61 @@ public class MainActivity extends Activity {
             item.addView(t);
             item.setOnClickListener(v -> {
                 sheet.dismiss();
-                if ((Integer) e[2] == CLEAN) chooseCleanAlbum();
-                else if ((Integer) e[2] == NOTES) startActivity(new Intent(this, NotesActivity.class));
-                else if ((Integer) e[2] == ARCHIVE) startActivity(new Intent(this, ArchiveActivity.class));
-                else open((Integer) e[2]);
+                int id = (Integer) e[2];
+                if (id == CLEAN) chooseCleanAlbum();
+                else if (id == NOTES) startActivity(new Intent(this, NotesActivity.class));
+                else if (id == MUSIC) startActivity(new Intent(this, MusicActivity.class));
+                else if (id == DOCS) startActivity(new Intent(this, DocsActivity.class));
+                else if (id == ARCHIVE) startActivity(new Intent(this, ArchiveActivity.class));
+                else open(id);
+            });
+            item.setOnLongClickListener(v -> {
+                Util.toast(this, "Arrástralo a otro lugar");
+                v.startDragAndDrop(null, new View.DragShadowBuilder(v), e, 0);
+                v.setAlpha(0.3f);
+                return true;
+            });
+            item.setOnDragListener((v, ev) -> {
+                switch (ev.getAction()) {
+                    case DragEvent.ACTION_DRAG_STARTED: return true;
+                    case DragEvent.ACTION_DRAG_ENTERED: v.setScaleX(1.12f); v.setScaleY(1.12f); return true;
+                    case DragEvent.ACTION_DRAG_EXITED: v.setScaleX(1f); v.setScaleY(1f); return true;
+                    case DragEvent.ACTION_DROP: {
+                        Object[] from = (Object[]) ev.getLocalState();
+                        int fi = -1, ti = -1;
+                        for (int k = 0; k < entries.size(); k++) {
+                            if (entries.get(k)[2].equals(from[2])) fi = k;
+                            if (entries.get(k)[2].equals(e[2])) ti = k;
+                        }
+                        if (fi >= 0 && ti >= 0 && fi != ti) {
+                            Object[] moved = entries.remove(fi);
+                            entries.add(ti, moved);
+                            StringBuilder sb = new StringBuilder();
+                            for (Object[] x : entries) sb.append(x[2]).append(',');
+                            getPreferences(MODE_PRIVATE).edit().putString("menuOrder", sb.toString()).apply();
+                        }
+                        return true;
+                    }
+                    case DragEvent.ACTION_DRAG_ENDED:
+                        v.setScaleX(1f); v.setScaleY(1f); v.setAlpha(1f);
+                        if (ev.getLocalState() == e) grid.post(() -> fillMenu(grid, sheet, width));
+                        return true;
+                }
+                return true;
             });
             grid.addView(item, new ViewGroup.LayoutParams((width - dp(16)) / 4, -2));
         }
+    }
+
+    private void menuSheet() {
+        Dialog sheet = new Dialog(this);
+        sheet.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        GridLayout grid = new GridLayout(this);
+        grid.setColumnCount(4);
+        grid.setBackground(round(Look.card(), 30));
+        grid.setPadding(dp(8), dp(16), dp(8), dp(8));
+        int width = getResources().getDisplayMetrics().widthPixels - dp(24);
+        fillMenu(grid, sheet, width);
         sheet.setContentView(grid);
         Window w = sheet.getWindow();
         w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
@@ -950,6 +1012,10 @@ public class MainActivity extends Activity {
 
     /** The media scanner hands back the content address other apps are allowed to read. */
     private void share() {
+        Shares.ask(this, new ArrayList<>(selected), this::shareOriginal);
+    }
+
+    private void shareOriginal() {
         List<String> files = paths(selected);
         List<Uri> uris = new ArrayList<>();
         final int[] pending = {files.size()};

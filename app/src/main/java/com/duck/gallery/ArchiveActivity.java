@@ -1470,6 +1470,10 @@ public class ArchiveActivity extends Activity {
     }
 
     private void share() {
+        Shares.ask(this, new ArrayList<>(picked), this::shareOriginal);
+    }
+
+    private void shareOriginal() {
         ArrayList<Uri> uris = new ArrayList<>();
         for (File f : picked) uris.add(ArchiveProvider.uri(f));
         Intent send = new Intent(uris.size() == 1 ? Intent.ACTION_SEND : Intent.ACTION_SEND_MULTIPLE).setType("*/*");
