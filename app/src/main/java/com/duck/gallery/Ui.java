@@ -14,7 +14,7 @@ import android.widget.*;
 
 /** Small helpers to build screens in code with the app's look. */
 final class Ui {
-    static final int BLUE = 0xFF4A9BFF;
+    static int BLUE = 0xFF4A9BFF; // the design color; Look.apply sets it from the person's choice
 
     static int dp(Context c, float v) { return (int) (v * c.getResources().getDisplayMetrics().density + 0.5f); }
 
@@ -94,6 +94,12 @@ final class Ui {
             return this;
         }
 
+        /** A line whose icon keeps its own color (for color swatches). */
+        Menu add(String label, int icon, int tint, boolean on, Runnable run) {
+            rows.add(new Object[]{label, icon, on, run, tint});
+            return this;
+        }
+
         Menu add(String label, int icon, Runnable run) { return add(label, icon, false, run); }
 
         Menu line() {
@@ -137,7 +143,7 @@ final class Ui {
                 if (res != 0) {
                     ImageView ic = new ImageView(a);
                     ic.setImageResource(res);
-                    ic.setColorFilter(color);
+                    ic.setColorFilter(r.length > 4 ? (Integer) r[4] : color);
                     row.addView(ic, dp(a, 22), dp(a, 22));
                 }
                 TextView label = text(a, (String) r[0], 16, color, Gravity.START);

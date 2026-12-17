@@ -31,7 +31,7 @@ public class MainActivity extends Activity {
     private static final int NONE = 0, VIDEOS = 1, FAVORITES = 2, RECENT = 3, TRASH = 4,
             SETTINGS = 5, DUPLICATES = 6;
     private static final int ALL = 0, IMAGES = 1, ONLY_VIDEOS = 2, GIFS = 3;
-    private static final int BLUE = 0xFF4A9BFF, NOTES = 99, ARCHIVE = 98, CLEAN = 97;
+    private static final int NOTES = 99, ARCHIVE = 98, CLEAN = 97;
 
     private static final class Row {
         String label;          // section title
@@ -492,22 +492,28 @@ public class MainActivity extends Activity {
 
     private void buildSettings() {
         rows.add(wrap(setting(R.drawable.ic_palette, 0xFF9C5BE8, "Color de fondo",
-                Look.light ? "Blanco" : "Negro", () -> new AlertDialog.Builder(this).setTitle("Color de fondo")
-                        .setSingleChoiceItems(new String[]{"Negro", "Blanco"}, Look.light ? 1 : 0, (d, i) -> {
-                            d.dismiss();
-                            Look.setLight(this, i == 1);
-                            recreate();
-                        }).show())));
-        rows.add(wrap(setting(R.drawable.ic_letters, 0xFF4A9BFF, "Color de letras",
+                Look.light ? "Blanco" : "Negro", () -> new Ui.Menu(this).title("Color de fondo")
+                        .add("Negro", R.drawable.ic_night, !Look.light, () -> { Look.setLight(this, false); recreate(); })
+                        .add("Blanco", R.drawable.ic_dot, 0xFFCCCCCC, Look.light, () -> { Look.setLight(this, true); recreate(); })
+                        .show())));
+        rows.add(wrap(setting(R.drawable.ic_letters, Ui.BLUE, "Color de letras",
                 Look.inkName(Look.ink()), () -> {
-                    String[] names = new String[Look.INKS.length];
-                    for (int i = 0; i < names.length; i++) names[i] = Look.inkName(i);
-                    new AlertDialog.Builder(this).setTitle("Color de letras")
-                            .setSingleChoiceItems(names, Look.ink(), (d, i) -> {
-                                d.dismiss();
-                                Look.setInk(this, i);
-                                recreate();
-                            }).show();
+                    int[] shown = {Look.light ? 0xFF000000 : 0xFFFFFFFF, 0xFF4A9BFF, 0xFFB57BFF};
+                    Ui.Menu m = new Ui.Menu(this).title("Color de letras");
+                    for (int i = 0; i < Look.INKS.length; i++) {
+                        final int k = i;
+                        m.add(Look.inkName(i), R.drawable.ic_dot, shown[i], Look.ink() == i, () -> { Look.setInk(this, k); recreate(); });
+                    }
+                    m.show();
+                })));
+        rows.add(wrap(setting(R.drawable.ic_palette, Ui.BLUE, "Color del diseño",
+                Look.ACCENT_NAMES[Look.accent(this)], () -> {
+                    Ui.Menu m = new Ui.Menu(this).title("Color del diseño");
+                    for (int i = 0; i < Look.ACCENTS.length; i++) {
+                        final int k = i;
+                        m.add(Look.ACCENT_NAMES[i], R.drawable.ic_dot, Look.ACCENTS[i], Look.accent(this) == i, () -> { Look.setAccent(this, k); recreate(); });
+                    }
+                    m.show();
                 })));
         rows.add(wrap(setting(R.drawable.ic_lock, 0xFF3F51B5, "Bóveda",
                 Vault.has(this) ? "Protegida con " + Vault.methodName(Vault.method(this)) + " · "
@@ -527,12 +533,10 @@ public class MainActivity extends Activity {
                         s.getAvailableBytes() / 1e9, s.getTotalBytes() / 1e9), () -> { })));
         rows.add(wrap(setting(R.drawable.ic_lock, 0xFF2BB3A3, "Metadatos al compartir",
                 Shares.always(this) ? "Siempre se quitan" : "Preguntar cada vez", () ->
-                new AlertDialog.Builder(this).setTitle("Al compartir una foto")
-                        .setSingleChoiceItems(new String[]{"Preguntar cada vez", "Quitar siempre los metadatos"}, Shares.always(this) ? 1 : 0, (d, i) -> {
-                            d.dismiss();
-                            Shares.setAlways(this, i == 1);
-                            build();
-                        }).show())));
+                new Ui.Menu(this).title("Al compartir una foto")
+                        .add("Preguntar cada vez", R.drawable.ic_info, !Shares.always(this), () -> { Shares.setAlways(this, false); build(); })
+                        .add("Quitar siempre los metadatos", R.drawable.ic_lock, Shares.always(this), () -> { Shares.setAlways(this, true); build(); })
+                        .show())));
         rows.add(wrap(setting(R.drawable.ic_info, 0xFF8E8E93, "Información", "Archivitos", () ->
                 new AlertDialog.Builder(this).setIcon(R.drawable.duck_logo).setTitle("Archivitos")
                         .setMessage("Tu galería con pato. 🦆").setPositiveButton("Cerrar", null).show())));
@@ -672,22 +676,22 @@ public class MainActivity extends Activity {
             if (res == -1) {
                 TextView gif = text("GIF", 11, Gravity.CENTER);
                 gif.setTypeface(Typeface.DEFAULT_BOLD);
-                gif.setTextColor(on ? BLUE : Look.text());
+                gif.setTextColor(on ? Ui.BLUE : Look.text());
                 gif.setBackground(round(0x00000000, 4));
                 row.addView(gif, dp(24), dp(24));
             } else {
                 ImageView ic = new ImageView(this);
                 ic.setImageResource(res);
-                ic.setColorFilter(on ? BLUE : Look.text());
+                ic.setColorFilter(on ? Ui.BLUE : Look.text());
                 row.addView(ic, dp(22), dp(22));
             }
             TextView t = text(label, 16, Gravity.START);
             t.setPadding(dp(16), 0, 0, 0);
-            if (on) t.setTextColor(BLUE);
+            if (on) t.setTextColor(Ui.BLUE);
             row.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
             if (on) {
                 TextView check = text("✓", 17, Gravity.CENTER);
-                check.setTextColor(BLUE);
+                check.setTextColor(Ui.BLUE);
                 row.addView(check);
             }
             Runnable run = runs.get(i);
@@ -842,12 +846,16 @@ public class MainActivity extends Activity {
     }
 
     private void chooseSort() {
-        new AlertDialog.Builder(this).setTitle("Ordenar álbumes por")
-                .setItems(new String[]{"Nombre", "Más recientes", "Más archivos", "Mi orden"}, (d, i) -> {
-                    if (i == 3 && getPreferences(MODE_PRIVATE).getString("albumOrder", "").isEmpty()) startReorder();
-                    else setPref("sort", i);
-                })
-                .show();
+        String[] n = {"Nombre", "Más recientes", "Más archivos", "Mi orden"};
+        Ui.Menu m = new Ui.Menu(this).title("Ordenar álbumes por");
+        for (int i = 0; i < n.length; i++) {
+            final int k = i;
+            m.add(n[i], i == 3 ? R.drawable.ic_move : R.drawable.ic_sort, pref("sort", 0) == i, () -> {
+                if (k == 3 && getPreferences(MODE_PRIVATE).getString("albumOrder", "").isEmpty()) startReorder();
+                else setPref("sort", k);
+            });
+        }
+        m.show();
     }
 
     private void showHidden() {
@@ -1222,7 +1230,7 @@ public class MainActivity extends Activity {
     private View pill(String s, Runnable run) {
         TextView t = text(s, 15, Gravity.CENTER);
         t.setTextColor(Color.WHITE);
-        t.setBackground(round(BLUE, 28));
+        t.setBackground(round(Ui.BLUE, 28));
         t.setPadding(dp(24), dp(13), dp(24), dp(13));
         t.setOnClickListener(v -> run.run());
         LinearLayout box = new LinearLayout(this);
@@ -1247,7 +1255,7 @@ public class MainActivity extends Activity {
         words.setPadding(dp(16), 0, 0, 0);
         words.addView(text(title, 17, Gravity.START));
         TextView d = text(detail, 13, Gravity.START);
-        d.setTextColor(BLUE);
+        d.setTextColor(Ui.BLUE);
         words.addView(d);
         line.addView(words);
         line.setOnClickListener(v -> run.run());

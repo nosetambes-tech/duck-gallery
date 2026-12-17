@@ -236,7 +236,7 @@ final class Util {
         e.setSelection(e.length());
         e.setTextColor(Look.text());
         e.setHintTextColor(0xFF888888);
-        e.setBackgroundTintList(ColorStateList.valueOf(0xFF4A9BFF));
+        e.setBackgroundTintList(ColorStateList.valueOf(Ui.BLUE));
         LinearLayout.LayoutParams field = new LinearLayout.LayoutParams(-1, -2);
         field.setMargins(0, (int) (18 * dp), 0, (int) (10 * dp));
         box.addView(e, field);
@@ -244,7 +244,7 @@ final class Util {
         LinearLayout row = new LinearLayout(a);
         row.setGravity(Gravity.CENTER_VERTICAL);
         TextView cancel = choice(a, "Cancelar", Look.text());
-        TextView ok = choice(a, accept, 0xFF4A9BFF);
+        TextView ok = choice(a, accept, Ui.BLUE);
         View line = new View(a);
         line.setBackgroundColor(0x66888888);
         row.addView(cancel, new LinearLayout.LayoutParams(0, (int) (52 * dp), 1));

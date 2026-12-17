@@ -458,7 +458,7 @@ public class NotesActivity extends Activity {
         c.setGravity(Gravity.CENTER_VERTICAL);
         c.setPadding(dp(16), dp(14), dp(16), dp(14));
         boolean on = selected.contains(n.id);
-        c.setBackground(Ui.round(this, on ? 0x884A9BFF : cardColor(n.color), 18));
+        c.setBackground(Ui.round(this, on ? (Ui.BLUE & 0xFFFFFF | 0x88000000) : cardColor(n.color), 18));
         LinearLayout words = new LinearLayout(this);
         words.setOrientation(LinearLayout.VERTICAL);
         TextView t = Ui.text(this, (n.pin ? "📌 " : "") + n.title, 17, Look.text(), Gravity.START);

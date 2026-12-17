@@ -8,6 +8,10 @@ import android.content.SharedPreferences;
 final class Look {
     static final String[] INKS = {"Automático", "Azul", "Morado"};
 
+    static final String[] ACCENT_NAMES = {"Azul", "Morado", "Verde", "Rosa", "Naranja", "Turquesa"};
+    static final int[] ACCENTS = {0xFF4A9BFF, 0xFF9C5BE8, 0xFF4CBB50, 0xFFEF5A6F, 0xFFF07427, 0xFF10A8A0};
+    private static final int[] ACC_STYLE = {R.style.Acc0, R.style.Acc1, R.style.Acc2, R.style.Acc3, R.style.Acc4, R.style.Acc5};
+
     static boolean light;
     private static int ink;
 
@@ -20,11 +24,16 @@ final class Look {
         light = prefs(a).getBoolean("light", false);
         ink = prefs(a).getInt("ink", 0);
         a.setTheme(light ? R.style.AppLight : R.style.App);
+        int acc = Math.max(0, Math.min(ACCENTS.length - 1, prefs(a).getInt("accent", 0)));
+        Ui.BLUE = ACCENTS[acc];
+        a.getTheme().applyStyle(ACC_STYLE[acc], true);
     }
 
     static void setLight(Context c, boolean on) { prefs(c).edit().putBoolean("light", on).apply(); }
     static void setInk(Context c, int choice) { prefs(c).edit().putInt("ink", choice).apply(); }
     static int ink() { return ink; }
+    static int accent(Context c) { return Math.max(0, Math.min(ACCENTS.length - 1, prefs(c).getInt("accent", 0))); }
+    static void setAccent(Context c, int i) { prefs(c).edit().putInt("accent", i).apply(); }
 
     /** "Automático" is white letters on black and black letters on white. */
     static String inkName(int choice) {

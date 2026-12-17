@@ -4,6 +4,7 @@
 <item name="android:statusBarColor">@android:color/black</item>
 <item name="android:navigationBarColor">@android:color/black</item>
 <item name="android:colorAccent">#4A9BFF</item>
+<item name="android:alertDialogTheme">@style/RoundDark</item>
 </style>
 <style name="AppLight" parent="android:Theme.Material.Light.NoActionBar">
 <item name="android:windowBackground">@android:color/white</item>
@@ -12,5 +13,18 @@
 <item name="android:windowLightStatusBar">true</item>
 <item name="android:windowLightNavigationBar">true</item>
 <item name="android:colorAccent">#1565C0</item>
+<item name="android:alertDialogTheme">@style/RoundLight</item>
 </style>
+<style name="RoundDark" parent="android:Theme.Material.Dialog.Alert">
+<item name="android:windowBackground">@drawable/dlg_dark</item>
+</style>
+<style name="RoundLight" parent="android:Theme.Material.Light.Dialog.Alert">
+<item name="android:windowBackground">@drawable/dlg_light</item>
+</style>
+<style name="Acc0"><item name="android:colorAccent">#4A9BFF</item></style>
+<style name="Acc1"><item name="android:colorAccent">#9C5BE8</item></style>
+<style name="Acc2"><item name="android:colorAccent">#4CBB50</item></style>
+<style name="Acc3"><item name="android:colorAccent">#EF5A6F</item></style>
+<style name="Acc4"><item name="android:colorAccent">#F07427</item></style>
+<style name="Acc5"><item name="android:colorAccent">#10A8A0</item></style>
 </resources>

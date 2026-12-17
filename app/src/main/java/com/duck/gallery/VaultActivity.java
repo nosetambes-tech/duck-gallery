@@ -99,7 +99,7 @@ public class VaultActivity extends Activity {
     private void chooseMethod(boolean changing) {
         unlocked = false;
         LinearLayout col = page(changing ? "Nuevo código" : "Crea tu bóveda", "Elige cómo quieres desbloquearla", false);
-        col.addView(Ui.card(this, R.drawable.ic_letters, 0xFF4A9BFF, "Palabras",
+        col.addView(Ui.card(this, R.drawable.ic_letters, Ui.BLUE, "Palabras",
                 "Una contraseña con letras o palabras", () -> enter(Vault.WORDS, changing, null)), -1, -2);
         col.addView(Ui.card(this, R.drawable.ic_hash, 0xFF9C5BE8, "Números",
                 "Un PIN numérico", () -> enter(Vault.NUMBERS, changing, null)), -1, -2);

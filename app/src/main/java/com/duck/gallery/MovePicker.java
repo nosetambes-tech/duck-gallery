@@ -215,7 +215,7 @@ final class MovePicker {
             line.setPadding(px(22 + 20 * e.depth), px(8), px(22), px(8));
 
             ImageView image = new ImageView(activity);
-            image.setBackground(round(e.folder == null ? 0xFF4A9BFF : Look.card(), 14));
+            image.setBackground(round(e.folder == null ? Ui.BLUE : Look.card(), 14));
             image.setClipToOutline(true);
             if (e.cover != null) {
                 image.setScaleType(ImageView.ScaleType.CENTER_CROP);

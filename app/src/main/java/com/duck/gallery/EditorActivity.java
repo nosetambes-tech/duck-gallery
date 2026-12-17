@@ -18,7 +18,7 @@ import java.util.*;
 public class EditorActivity extends Activity {
     private static final int CROP = 0, ADJUST = 1, FILTER = 2, ROTATE = 3;
     private static final String[] TOOLS = {"Recortar", "Ajustar", "Filtros", "Girar"};
-    private static final String[] FILTERS = {"Original", "B/N", "Sepia", "Frío", "Cálido", "Vintage", "Intenso", "Suave"};
+    private static final String[] FILTERS = {"Original", "B/N", "Sepia", "Frío", "Cálido", "Vintage", "Intenso", "Suave", "Boceto", "Tinta", "Dibujo"};
     private static final String[] ADJUSTS = {"Brillo", "Contraste", "Saturación", "Calidez"};
     private static final String[] SHAPES = {"Libre", "Original", "1:1", "4:3", "3:4", "16:9", "9:16"};
     private static final float[] SHAPE_RATIO = {0, -1, 1, 4 / 3f, 3 / 4f, 16 / 9f, 9 / 16f};
@@ -127,7 +127,7 @@ public class EditorActivity extends Activity {
                     finish();
                     return;
                 }
-                base = preview = loaded;
+                base = preview = shown = loaded;
                 view.setBitmap(preview);
                 busy.setVisibility(View.GONE);
                 select(ADJUST);
@@ -178,7 +178,7 @@ public class EditorActivity extends Activity {
     private void rebuild() {
         Bitmap old = preview;
         preview = apply(cur.ops, base);
-        view.setBitmap(preview);
+        shown = null;
         if (old != null && old != base && old != preview) old.recycle();
         colors();
         updateHistory();
@@ -256,7 +256,24 @@ public class EditorActivity extends Activity {
         return true;
     }
 
-    private void colors() { view.setColors(plain(cur) ? null : new ColorMatrixColorFilter(colorMatrix(cur))); }
+    private Bitmap sketched, sketchSource;
+    private int sketchStyle;
+
+    private void colors() {
+        Bitmap want = preview;
+        if (cur.filter >= Sketch.PENCIL && preview != null) {
+            if (sketched == null || sketchSource != preview || sketchStyle != cur.filter) {
+                sketched = Sketch.make(preview, cur.filter);
+                sketchSource = preview;
+                sketchStyle = cur.filter;
+            }
+            want = sketched;
+        }
+        if (want != shown) { shown = want; view.setBitmap(want); }
+        view.setColors(plain(cur) ? null : new ColorMatrixColorFilter(colorMatrix(cur)));
+    }
+
+    private Bitmap shown;
 
     // ---- Tools ----
 
@@ -389,7 +406,8 @@ public class EditorActivity extends Activity {
             ImageView im = new ImageView(this);
             im.setImageBitmap(small);
             im.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            if (i > 0) im.setColorFilter(new ColorMatrixColorFilter(filterMatrix(i)));
+            if (i >= Sketch.PENCIL) im.setImageBitmap(Sketch.make(small, i));
+            else if (i > 0) im.setColorFilter(new ColorMatrixColorFilter(filterMatrix(i)));
             frame.addView(im, dp(64), dp(64));
             item.addView(frame);
             item.addView(Ui.text(this, FILTERS[i], 12, Look.text(), Gravity.CENTER));
@@ -506,6 +524,11 @@ public class EditorActivity extends Activity {
         if (full == null) throw new IllegalStateException();
         Bitmap shaped = apply(s.ops, full);
         if (shaped != full) full.recycle();
+        if (s.filter >= Sketch.PENCIL) {
+            Bitmap drawn = Sketch.make(shaped, s.filter);
+            shaped.recycle();
+            shaped = drawn;
+        }
         if (plain(s)) return shaped;
         Bitmap out = Bitmap.createBitmap(shaped.getWidth(), shaped.getHeight(), Bitmap.Config.ARGB_8888);
         Paint p = new Paint(Paint.FILTER_BITMAP_FLAG);

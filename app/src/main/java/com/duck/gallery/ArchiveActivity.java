@@ -1099,7 +1099,7 @@ public class ArchiveActivity extends Activity {
             outer.setTag(h);
         }
         boolean on = picked.contains(f);
-        int lineColor = on ? 0x554A9BFF : Look.card();
+        int lineColor = on ? (Ui.BLUE & 0xFFFFFF | 0x55000000) : Look.card();
         if (h.lineBg != lineColor) { h.line.setBackground(Ui.round(this, lineColor, 18)); h.lineBg = lineColor; }
         int c = categoryOf(f);
         boolean visual = c == IMG || c == VID;

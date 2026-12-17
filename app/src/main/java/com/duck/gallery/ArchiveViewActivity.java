@@ -248,7 +248,7 @@ public class ArchiveViewActivity extends Activity {
             outer.setTag(h);
         }
         boolean on = picked.contains(it.path);
-        h.line.setBackground(Ui.round(this, on ? 0x554A9BFF : Look.card(), 18));
+        h.line.setBackground(Ui.round(this, on ? (Ui.BLUE & 0xFFFFFF | 0x55000000) : Look.card(), 18));
         android.graphics.drawable.Drawable badge = it.dir ? null : Archives.badge(this, it.name());
         h.icon.setColorFilter(null);
         h.icon.setPadding(0, 0, 0, 0);
