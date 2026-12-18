@@ -1454,12 +1454,14 @@ public class ArchiveActivity extends Activity {
         String msg = dirs.isEmpty() ? "¿Enviar lo seleccionado a la papelera de reciclaje?"
                 : "¿Eliminar para siempre las carpetas seleccionadas con todo su contenido?"
                 + (files.isEmpty() ? "" : "\nLos archivos sueltos irán a la papelera.");
-        Util.confirm(this, msg, () -> {
+        Runnable go = () -> {
             int failed = files.isEmpty() ? 0 : Store.trash(this, files);
             for (File d : dirs) deleteAll(d);
             if (failed > 0) Util.toast(this, "No se pudieron borrar: " + failed);
             done();
-        });
+        };
+        if (dirs.isEmpty()) Util.confirmTrash(this, files, "papelera de reciclaje", go);
+        else Util.confirm(this, msg, go);
     }
 
     private void deleteAll(File f) {

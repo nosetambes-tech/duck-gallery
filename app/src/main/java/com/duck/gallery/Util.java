@@ -192,6 +192,85 @@ final class Util {
         return b;
     }
 
+    /** Rounded card that shows what is about to go to the trash (a big preview of the photo), with two buttons. */
+    static void confirmTrash(Activity a, List<File> files, Runnable yes) {
+        confirmTrash(a, files, "papelera", yes);
+    }
+
+    static void confirmTrash(Activity a, List<File> files, String where, Runnable yes) {
+        if (files.isEmpty()) return;
+        final float dp = a.getResources().getDisplayMetrics().density;
+        LinearLayout box = new LinearLayout(a);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setBackground(Ui.round(a, Look.dialog(), 28));
+        box.setPadding((int) (22 * dp), (int) (22 * dp), (int) (22 * dp), (int) (10 * dp));
+        int n = files.size();
+        boolean photos = true;
+        for (File f : files) if (!isMedia(f)) photos = false;
+        String what = n == 1 ? (photos ? (isVideo(files.get(0)) ? "este video" : "esta foto") : "este archivo")
+                : "estos " + n + (photos ? " elementos" : " archivos");
+        TextView head = Ui.text(a, "¿Mover " + what + " a la " + where + "?", 19, Look.text(), Gravity.START);
+        head.setTypeface(Typeface.DEFAULT_BOLD);
+        box.addView(head);
+        TextView sub = Ui.text(a, "Podrás recuperarlo desde la papelera.", 13, 0xFF999999, Gravity.START);
+        sub.setPadding(0, (int) (6 * dp), 0, (int) (14 * dp));
+        box.addView(sub);
+        if (photos) {
+            if (n == 1) {
+                ImageView im = new ImageView(a);
+                im.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                im.setClipToOutline(true);
+                im.setBackground(Ui.round(a, Look.card(), 18));
+                Thumbs.load(im, files.get(0), files.get(0).lastModified(), (int) (260 * dp));
+                box.addView(im, new LinearLayout.LayoutParams(-1, (int) (210 * dp)));
+            } else {
+                LinearLayout row = new LinearLayout(a);
+                row.setGravity(Gravity.CENTER);
+                int shown = Math.min(3, n);
+                for (int i = 0; i < shown; i++) {
+                    FrameLayout cell = new FrameLayout(a);
+                    ImageView im = new ImageView(a);
+                    im.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                    im.setClipToOutline(true);
+                    im.setBackground(Ui.round(a, Look.card(), 16));
+                    Thumbs.load(im, files.get(i), files.get(i).lastModified(), (int) (160 * dp));
+                    cell.addView(im, -1, -1);
+                    if (i == shown - 1 && n > shown) {
+                        TextView more = Ui.text(a, "+" + (n - shown + 1), 22, 0xFFFFFFFF, Gravity.CENTER);
+                        more.setTypeface(Typeface.DEFAULT_BOLD);
+                        more.setBackground(Ui.round(a, 0x99000000, 16));
+                        cell.addView(more, -1, -1);
+                    }
+                    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, (int) (100 * dp), 1);
+                    lp.setMargins((int) (3 * dp), 0, (int) (3 * dp), 0);
+                    row.addView(cell, lp);
+                }
+                box.addView(row);
+            }
+        }
+        LinearLayout buttons = new LinearLayout(a);
+        buttons.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+        buttons.setPadding(0, (int) (14 * dp), 0, 0);
+        Dialog d = new Dialog(a);
+        d.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        TextView no = Ui.text(a, "Cancelar", 16, Look.text(), Gravity.CENTER);
+        no.setPadding((int) (18 * dp), 0, (int) (18 * dp), 0);
+        no.setOnClickListener(v -> d.dismiss());
+        TextView ok = Ui.text(a, "Mover", 16, 0xFFFFFFFF, Gravity.CENTER);
+        ok.setTypeface(Typeface.DEFAULT_BOLD);
+        ok.setBackground(Ui.round(a, Ui.BLUE, 22));
+        ok.setPadding((int) (22 * dp), 0, (int) (22 * dp), 0);
+        ok.setOnClickListener(v -> { d.dismiss(); yes.run(); });
+        buttons.addView(no, -2, (int) (46 * dp));
+        buttons.addView(ok, -2, (int) (46 * dp));
+        box.addView(buttons);
+        d.setContentView(box);
+        Window w = d.getWindow();
+        w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
+        d.show();
+        w.setLayout(a.getResources().getDisplayMetrics().widthPixels - (int) (40 * dp), -2);
+    }
+
     static void confirm(Activity a, String message, Runnable yes) {
         new AlertDialog.Builder(a).setMessage(message)
                 .setPositiveButton("Sí", (d, w) -> yes.run())

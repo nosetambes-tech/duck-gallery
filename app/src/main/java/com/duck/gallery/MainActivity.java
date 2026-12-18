@@ -963,7 +963,7 @@ public class MainActivity extends Activity {
             reload();
         }));
         action("Borrar", R.drawable.ic_trash, () ->
-                Util.confirm(this, "¿Enviar a la papelera lo seleccionado?", () -> {
+                Util.confirmTrash(this, new ArrayList<>(selected), () -> {
                     int failed = Util.delete(this, selected);
                     if (failed > 0) Util.toast(this, "No se pudieron borrar: " + failed);
                     clearSelection();
@@ -973,36 +973,26 @@ public class MainActivity extends Activity {
     }
 
     private void moreActions() {
-        List<String> names = new ArrayList<>();
-        List<Runnable> runs = new ArrayList<>();
+        Ui.Menu menu = new Ui.Menu(this).title(selected.size() == 1 ? "1 seleccionado" : selected.size() + " seleccionados");
         List<File> dirs = new ArrayList<>(selected);
         dirs.removeIf(f -> !f.isDirectory());
         if (!dirs.isEmpty()) {
-            names.add("Ocultar álbum");
-            runs.add(() -> {
+            menu.add("Ocultar álbum", R.drawable.ic_folder, () -> {
                 Store.setHidden(dirs, true);
                 clearSelection();
                 reload();
             });
         } else {
             boolean remove = Store.favorites().containsAll(paths(selected));
-            names.add(remove ? "Quitar de favoritos" : "Añadir a favoritos");
-            runs.add(() -> {
+            menu.add(remove ? "Quitar de favoritos" : "Añadir a favoritos", remove ? R.drawable.ic_heart_line : R.drawable.ic_heart, () -> {
                 Store.setFavorite(selected, !remove);
                 clearSelection();
                 build();
             });
         }
-        if (dirs.isEmpty() && screen != TRASH) {
-            names.add("Mover a la bóveda");
-            runs.add(this::toVault);
-        }
-        if (selected.size() == 1) {
-            names.add("Renombrar");
-            runs.add(this::rename);
-        }
-        new AlertDialog.Builder(this)
-                .setItems(names.toArray(new String[0]), (d, i) -> runs.get(i).run()).show();
+        if (dirs.isEmpty() && screen != TRASH) menu.add("Mover a la bóveda", R.drawable.ic_lock, this::toVault);
+        if (selected.size() == 1) menu.add("Renombrar", R.drawable.ic_edit, this::rename);
+        menu.show();
     }
 
     private void toVault() {

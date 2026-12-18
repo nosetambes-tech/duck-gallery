@@ -220,7 +220,7 @@ public class ViewerActivity extends Activity {
             if (Util.move(this, file, dest)) finish();
             else Util.toast(this, "No se pudo mover");
         }));
-        add("Borrar", R.drawable.ic_trash, () -> Util.confirm(this, "¿Enviar a la papelera?", () -> {
+        add("Borrar", R.drawable.ic_trash, () -> Util.confirmTrash(this, Collections.singletonList(file), () -> {
             if (Util.delete(this, Collections.singletonList(file)) == 0) finish();
             else Util.toast(this, "No se pudo borrar");
         }));
