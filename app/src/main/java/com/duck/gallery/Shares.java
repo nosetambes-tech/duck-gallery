@@ -1,7 +1,15 @@
 package com.duck.gallery;
 
 import android.app.Activity;
-import android.app.AlertDialog;
+import android.app.Dialog;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
+import android.view.Gravity;
+import android.view.Window;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.TextView;
 import android.content.ClipData;
 import android.content.ComponentName;
 import android.content.Intent;
@@ -38,13 +46,86 @@ final class Shares {
         if (first == null) { original.run(); return; }
         if (always(a)) { cleanAndSend(a, files); return; }
         List<String> found = Metadata.found(first);
-        String msg = found.isEmpty() ? "No se encontraron datos privados visibles en la foto, pero otros formatos pueden guardar información oculta."
-                : "La foto contiene:\n• " + android.text.TextUtils.join("\n• ", found);
-        if (files.size() > 1) msg = "Se revisó la primera foto.\n" + msg;
-        new AlertDialog.Builder(a).setTitle("Compartir foto").setMessage(msg + "\n\n¿Quieres quitar estos datos antes de enviarla?")
-                .setPositiveButton("Sin metadatos", (d, w) -> cleanAndSend(a, files))
-                .setNegativeButton("Original", (d, w) -> original.run())
-                .setNeutralButton("Cancelar", null).show();
+        final File preview = first;
+        final float dp = a.getResources().getDisplayMetrics().density;
+        LinearLayout box = new LinearLayout(a);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setBackground(Ui.round(a, Look.dialog(), 30));
+        box.setPadding((int) (22 * dp), (int) (22 * dp), (int) (22 * dp), (int) (12 * dp));
+        LinearLayout head = new LinearLayout(a);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        ImageView shield = new ImageView(a);
+        shield.setImageResource(R.drawable.ic_lock);
+        shield.setColorFilter(Color.WHITE);
+        shield.setPadding((int) (10 * dp), (int) (10 * dp), (int) (10 * dp), (int) (10 * dp));
+        shield.setBackground(Ui.round(a, Ui.BLUE, 22));
+        head.addView(shield, (int) (44 * dp), (int) (44 * dp));
+        LinearLayout titles = new LinearLayout(a);
+        titles.setOrientation(LinearLayout.VERTICAL);
+        titles.setPadding((int) (14 * dp), 0, 0, 0);
+        TextView title = Ui.text(a, files.size() > 1 ? "Compartir " + files.size() + " fotos" : "Compartir foto", 20, Look.text(), Gravity.START);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        titles.addView(title);
+        titles.addView(Ui.text(a, found.isEmpty() ? "Sin datos privados visibles" : found.size() + (found.size() == 1 ? " dato privado" : " datos privados"), 13, 0xFF999999, Gravity.START));
+        head.addView(titles, new LinearLayout.LayoutParams(0, -2, 1));
+        box.addView(head);
+
+        LinearLayout info = new LinearLayout(a);
+        info.setGravity(Gravity.CENTER_VERTICAL);
+        info.setBackground(Ui.round(a, Look.card(), 20));
+        info.setPadding((int) (10 * dp), (int) (10 * dp), (int) (14 * dp), (int) (10 * dp));
+        ImageView im = new ImageView(a);
+        im.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        im.setClipToOutline(true);
+        im.setBackground(Ui.round(a, Look.popup(), 14));
+        Thumbs.load(im, preview, preview.lastModified(), (int) (160 * dp));
+        info.addView(im, (int) (76 * dp), (int) (76 * dp));
+        LinearLayout lines = new LinearLayout(a);
+        lines.setOrientation(LinearLayout.VERTICAL);
+        lines.setPadding((int) (14 * dp), 0, 0, 0);
+        if (found.isEmpty()) {
+            TextView none = Ui.text(a, "No se vio ubicación, cámara ni fecha, pero otros formatos pueden guardar datos ocultos.", 13, Look.text(), Gravity.START);
+            lines.addView(none);
+        } else {
+            for (int i = 0; i < Math.min(found.size(), 5); i++) {
+                TextView l = Ui.text(a, "•  " + found.get(i), 13, Look.text(), Gravity.START);
+                l.setSingleLine();
+                l.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                lines.addView(l);
+            }
+            if (found.size() > 5) lines.addView(Ui.text(a, "y " + (found.size() - 5) + " más…", 12, 0xFF999999, Gravity.START));
+        }
+        info.addView(lines, new LinearLayout.LayoutParams(0, -2, 1));
+        LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(-1, -2);
+        il.setMargins(0, (int) (16 * dp), 0, (int) (14 * dp));
+        box.addView(info, il);
+        if (files.size() > 1) {
+            TextView more = Ui.text(a, "Se muestra la primera foto; se limpian todas.", 12, 0xFF999999, Gravity.START);
+            more.setPadding(0, 0, 0, (int) (10 * dp));
+            box.addView(more);
+        }
+
+        Dialog d = new Dialog(a);
+        d.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        TextView clean = Ui.text(a, "Quitar metadatos y enviar", 16, Color.WHITE, Gravity.CENTER);
+        clean.setTypeface(Typeface.DEFAULT_BOLD);
+        clean.setBackground(Ui.round(a, Ui.BLUE, 25));
+        clean.setOnClickListener(v -> { d.dismiss(); cleanAndSend(a, files); });
+        box.addView(clean, new LinearLayout.LayoutParams(-1, (int) (50 * dp)));
+        TextView orig = Ui.text(a, "Enviar original", 16, Look.text(), Gravity.CENTER);
+        orig.setBackground(Ui.round(a, Look.card(), 25));
+        orig.setOnClickListener(v -> { d.dismiss(); original.run(); });
+        LinearLayout.LayoutParams ol = new LinearLayout.LayoutParams(-1, (int) (50 * dp));
+        ol.topMargin = (int) (8 * dp);
+        box.addView(orig, ol);
+        TextView cancel = Ui.text(a, "Cancelar", 15, 0xFF999999, Gravity.CENTER);
+        cancel.setOnClickListener(v -> d.dismiss());
+        box.addView(cancel, new LinearLayout.LayoutParams(-1, (int) (46 * dp)));
+        d.setContentView(box);
+        Window w = d.getWindow();
+        w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+        d.show();
+        w.setLayout(a.getResources().getDisplayMetrics().widthPixels - (int) (40 * dp), -2);
     }
 
     static void cleanAndSend(Activity a, List<File> files) {

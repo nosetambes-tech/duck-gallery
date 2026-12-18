@@ -112,89 +112,235 @@ public class DocsActivity extends Activity {
 
     // ================= Home =================
 
+    private int homeFilter; // 0 all, 1 PDF, 2 text, 3 recent
+    private String homeQuery = "";
+    private final List<File> everything = new ArrayList<>();
+    private final List<File> recentList = new ArrayList<>();
+    private final List<File> homeShown = new ArrayList<>();
+    private BaseAdapter homeAdapter;
+    private TextView homeMsg;
+    private FrameLayout homeDrawer;
+    private boolean scanned;
+
     private void home() {
         closePdf();
         editor = null;
+        homeDrawer = null;
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        root.setBackgroundColor(Look.background());
         root.removeAllViews();
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
         root.addView(page, -1, -1);
-        page.addView(header("Documentos", this::finish, null, null), -1, dp(76));
 
-        LinearLayout actions = new LinearLayout(this);
-        actions.setPadding(dp(14), dp(4), dp(14), dp(10));
-        TextView open = pill("Abrir archivo", true);
-        open.setOnClickListener(v -> {
-            Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
-                    .putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"application/pdf", "text/*", "application/json", "application/xml"});
-            startActivityForResult(i, OPEN_CODE);
+        LinearLayout top = new LinearLayout(this);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        top.setPadding(dp(8), dp(20), dp(8), 0);
+        top.addView(Ui.icon(this, R.drawable.ic_menu, this::openHomeDrawer), dp(48), dp(48));
+        TextView t = Ui.text(this, "Documentos", 24, Look.text(), Gravity.START);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setPadding(dp(8), 0, dp(6), 0);
+        top.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
+        top.addView(Ui.icon(this, R.drawable.ic_add, this::newText), dp(48), dp(48));
+        top.addView(Ui.icon(this, R.drawable.ic_close, this::finish), dp(48), dp(48));
+        page.addView(top, -1, dp(76));
+
+        EditText search = new EditText(this);
+        search.setHint("Buscar documento");
+        search.setSingleLine();
+        search.setTextColor(Look.text());
+        search.setHintTextColor(GREY);
+        search.setTextSize(15);
+        search.setText(homeQuery);
+        search.setBackground(Ui.round(this, Look.card(), 24));
+        search.setPadding(dp(18), 0, dp(18), 0);
+        search.addTextChangedListener(new TextWatcher() {
+            public void beforeTextChanged(CharSequence x, int a, int b, int c) { }
+            public void onTextChanged(CharSequence x, int a, int b, int c) { homeQuery = x.toString().trim().toLowerCase(Locale.ROOT); refilter(); }
+            public void afterTextChanged(Editable e) { }
         });
-        TextView fresh = pill("Nuevo texto", false);
-        fresh.setOnClickListener(v -> newText());
-        LinearLayout.LayoutParams a = new LinearLayout.LayoutParams(0, dp(46), 1);
-        a.rightMargin = dp(8);
-        actions.addView(open, a);
-        actions.addView(fresh, new LinearLayout.LayoutParams(0, dp(46), 1));
-        page.addView(actions);
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, dp(46));
+        sp.setMargins(dp(16), dp(4), dp(16), dp(8));
+        page.addView(search, sp);
+
+        HorizontalScrollView hs = new HorizontalScrollView(this);
+        hs.setHorizontalScrollBarEnabled(false);
+        LinearLayout chips = new LinearLayout(this);
+        chips.setPadding(dp(12), 0, dp(12), dp(8));
+        hs.addView(chips);
+        String[] names = {"Todos", "PDF", "Texto", "Recientes"};
+        for (int i = 0; i < names.length; i++) {
+            final int idx = i;
+            TextView c = Ui.text(this, names[i], 14, homeFilter == i ? Color.WHITE : Look.text(), Gravity.CENTER);
+            c.setBackground(Ui.round(this, homeFilter == i ? Ui.BLUE : Look.card(), 18));
+            c.setPadding(dp(16), dp(8), dp(16), dp(8));
+            c.setOnClickListener(v -> { homeFilter = idx; home(); });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+            lp.rightMargin = dp(8);
+            chips.addView(c, lp);
+        }
+        page.addView(hs, -1, -2);
 
         ListView list = new ListView(this);
         list.setDivider(null);
         list.setSelector(android.R.color.transparent);
-        page.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
-        TextView msg = Ui.text(this, "Buscando documentos…", 15, GREY, Gravity.CENTER);
-        msg.setPadding(dp(40), dp(60), dp(40), 0);
-        root.addView(msg, new FrameLayout.LayoutParams(-1, -1));
-
-        final List<File> found = new ArrayList<>();
-        final BaseAdapter ad = new BaseAdapter() {
-            public int getCount() { return found.size(); }
-            public Object getItem(int i) { return found.get(i); }
+        list.setClipToPadding(false);
+        list.setPadding(0, dp(2), 0, dp(24));
+        homeAdapter = new BaseAdapter() {
+            public int getCount() { return homeShown.size(); }
+            public Object getItem(int i) { return homeShown.get(i); }
             public long getItemId(int i) { return i; }
-            public View getView(int i, View old, ViewGroup p) {
-                File f = found.get(i);
-                boolean pdf = f.getName().toLowerCase(Locale.ROOT).endsWith(".pdf");
-                LinearLayout r = new LinearLayout(DocsActivity.this);
-                r.setGravity(Gravity.CENTER_VERTICAL);
-                r.setPadding(dp(16), dp(8), dp(12), dp(8));
-                ImageView ic = new ImageView(DocsActivity.this);
-                ic.setImageResource(pdf ? R.drawable.ic_doc : R.drawable.ic_note);
-                ic.setColorFilter(Color.WHITE);
-                ic.setPadding(dp(11), dp(11), dp(11), dp(11));
-                ic.setBackground(Ui.round(DocsActivity.this, pdf ? 0xFFE5534B : Ui.BLUE, 14));
-                r.addView(ic, dp(46), dp(46));
-                LinearLayout w = new LinearLayout(DocsActivity.this);
-                w.setOrientation(LinearLayout.VERTICAL);
-                w.setPadding(dp(14), 0, 0, 0);
-                TextView t = Ui.text(DocsActivity.this, f.getName(), 16, Look.text(), Gravity.START);
-                t.setMaxLines(1);
-                t.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
-                w.addView(t);
-                TextView s = Ui.text(DocsActivity.this, size(f.length()) + "  ·  " + new java.text.SimpleDateFormat("d MMM yyyy", new Locale("es")).format(new Date(f.lastModified()))
-                        + "  ·  " + (f.getParentFile() == null ? "" : f.getParentFile().getName()), 12, GREY, Gravity.START);
-                s.setMaxLines(1);
-                w.addView(s);
-                r.addView(w, new LinearLayout.LayoutParams(0, -2, 1));
-                return r;
-            }
+            public View getView(int i, View old, ViewGroup p) { return docRow(homeShown.get(i)); }
         };
-        list.setAdapter(ad);
-        list.setOnItemClickListener((p, v, i, id) -> openFile(found.get(i)));
+        list.setAdapter(homeAdapter);
+        list.setOnItemClickListener((p, v, i, id) -> openFile(homeShown.get(i)));
+        page.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
+        homeMsg = Ui.text(this, "", 15, GREY, Gravity.CENTER);
+        homeMsg.setPadding(dp(40), dp(120), dp(40), 0);
+        root.addView(homeMsg, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
+
+        if (scanned) { refilter(); return; }
+        homeMsg.setText("Buscando documentos…");
         new Thread(() -> {
-            List<File> out = new ArrayList<>();
-            for (String r : prefs.getString("recent", "").split("\n")) if (!r.isEmpty() && new File(r).isFile()) out.add(new File(r));
             List<File> scan = new ArrayList<>();
             walk(Util.ROOT, scan, 0);
             Collections.sort(scan, (x, y) -> Long.compare(y.lastModified(), x.lastModified()));
-            for (File f : scan) if (!out.contains(f)) out.add(f);
-            ui.post(() -> {
-                found.clear();
-                found.addAll(out);
-                ad.notifyDataSetChanged();
-                msg.setText(found.isEmpty() ? "No se encontraron PDF ni textos.\nUsa «Abrir archivo» o crea un texto nuevo." : "");
-                if (!found.isEmpty()) root.removeView(msg);
-            });
+            ui.post(() -> { everything.clear(); everything.addAll(scan); scanned = true; if (homeMsg != null && root.indexOfChild(homeMsg) >= 0) refilter(); });
         }).start();
+    }
+
+    private void refilter() {
+        recentList.clear();
+        for (String r : prefs.getString("recent", "").split("\n")) if (!r.isEmpty() && new File(r).isFile()) recentList.add(new File(r));
+        homeShown.clear();
+        List<File> src = homeFilter == 3 ? recentList : everything;
+        for (File f : src) {
+            boolean pdf = isPdfName(f.getName());
+            if (homeFilter == 1 && !pdf) continue;
+            if (homeFilter == 2 && pdf) continue;
+            if (!homeQuery.isEmpty() && !f.getName().toLowerCase(Locale.ROOT).contains(homeQuery)) continue;
+            homeShown.add(f);
+        }
+        homeMsg.setText(!scanned && homeFilter != 3 ? "Buscando documentos…" : homeShown.isEmpty()
+                ? (homeFilter == 3 ? "Todavía no has abierto documentos." : "No se encontraron documentos.\nUsa «Abrir archivo» o crea un texto nuevo.") : "");
+        homeMsg.setVisibility(homeMsg.getText().length() == 0 ? View.GONE : View.VISIBLE);
+        homeAdapter.notifyDataSetChanged();
+    }
+
+    private View docRow(File f) {
+        boolean pdf = isPdfName(f.getName());
+        LinearLayout r = new LinearLayout(this);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(dp(12), dp(10), dp(10), dp(10));
+        r.setBackground(Ui.round(this, Look.card(), 22));
+        FrameLayout badge = new FrameLayout(this);
+        badge.setBackground(Ui.round(this, pdf ? 0xFFE5534B : 0xFF2BB3A3, 16));
+        ImageView ic = new ImageView(this);
+        ic.setImageResource(pdf ? R.drawable.ic_doc : R.drawable.ic_note);
+        ic.setColorFilter(Color.WHITE);
+        ic.setPadding(dp(13), dp(9), dp(13), dp(17));
+        badge.addView(ic, -1, -1);
+        TextView tag = Ui.text(this, pdf ? "PDF" : ext(f).toUpperCase(Locale.ROOT), 9, Color.WHITE, Gravity.CENTER);
+        tag.setTypeface(Typeface.DEFAULT_BOLD);
+        tag.setSingleLine();
+        badge.addView(tag, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
+        tag.setPadding(0, 0, 0, dp(5));
+        r.addView(badge, dp(50), dp(54));
+        LinearLayout w = new LinearLayout(this);
+        w.setOrientation(LinearLayout.VERTICAL);
+        w.setPadding(dp(14), 0, 0, 0);
+        TextView t = Ui.text(this, f.getName(), 16, Look.text(), Gravity.START);
+        t.setMaxLines(1);
+        t.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+        w.addView(t);
+        TextView s = Ui.text(this, size(f.length()) + "  ·  " + new java.text.SimpleDateFormat("d MMM yyyy", new Locale("es")).format(new Date(f.lastModified()))
+                + "  ·  " + (f.getParentFile() == null ? "" : f.getParentFile().getName()), 12, GREY, Gravity.START);
+        s.setMaxLines(1);
+        s.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        w.addView(s);
+        r.addView(w, new LinearLayout.LayoutParams(0, -2, 1));
+        FrameLayout cell = new FrameLayout(this);
+        cell.setPadding(dp(12), dp(3), dp(12), dp(3));
+        cell.addView(r, -1, -2);
+        return cell;
+    }
+
+    private static String ext(File f) {
+        String n = f.getName();
+        int d = n.lastIndexOf('.');
+        return d < 0 ? "TXT" : n.substring(d + 1);
+    }
+
+    private void openHomeDrawer() {
+        if (homeDrawer != null) return;
+        FrameLayout overlay = new FrameLayout(this);
+        overlay.setBackgroundColor(0x88000000);
+        overlay.setOnClickListener(v -> closeHomeDrawer());
+        ScrollView sv = new ScrollView(this);
+        sv.setBackgroundColor(Look.dialog());
+        LinearLayout p = new LinearLayout(this);
+        p.setOrientation(LinearLayout.VERTICAL);
+        p.setPadding(0, dp(24), 0, dp(24));
+        TextView head = Ui.text(this, "Documentos", 24, Ui.BLUE, Gravity.START);
+        head.setTypeface(Typeface.DEFAULT_BOLD);
+        head.setPadding(dp(24), dp(12), dp(24), dp(16));
+        p.addView(head);
+        p.addView(drawerEntry(R.drawable.ic_doc, "Todos los documentos", homeFilter == 0, () -> { homeFilter = 0; home(); }));
+        p.addView(drawerEntry(R.drawable.ic_pages, "PDF", homeFilter == 1, () -> { homeFilter = 1; home(); }));
+        p.addView(drawerEntry(R.drawable.ic_note, "Textos", homeFilter == 2, () -> { homeFilter = 2; home(); }));
+        p.addView(drawerEntry(R.drawable.ic_recent, "Recientes", homeFilter == 3, () -> { homeFilter = 3; home(); }));
+        p.addView(drawerSection("Crear y abrir"));
+        p.addView(drawerEntry(R.drawable.ic_folder, "Abrir archivo", false, () -> {
+            Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+                    .putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"application/pdf", "text/*", "application/json", "application/xml"});
+            startActivityForResult(i, OPEN_CODE);
+        }));
+        p.addView(drawerEntry(R.drawable.ic_add, "Nuevo texto", false, this::newText));
+        p.addView(drawerSection(""));
+        p.addView(drawerEntry(R.drawable.ic_restore, "Buscar de nuevo", false, () -> { scanned = false; everything.clear(); home(); }));
+        p.addView(drawerEntry(R.drawable.ic_night, "Modo noche en PDF", false, () -> {
+            boolean on = !prefs.getBoolean("night", false);
+            prefs.edit().putBoolean("night", on).apply();
+            Util.toast(this, on ? "Los PDF se abrirán en modo noche" : "Los PDF se abrirán en modo claro");
+        }));
+        p.addView(drawerEntry(R.drawable.ic_info, "Acerca de", false, () -> new AlertDialog.Builder(this).setTitle("Documentos")
+                .setMessage("Lector de PDF y textos de Archivitos. Las anotaciones se guardan en una copia nueva; el original no se toca.")
+                .setPositiveButton("Cerrar", null).show()));
+        sv.addView(p, -1, -2);
+        overlay.addView(sv, new FrameLayout.LayoutParams(dp(290), -1, Gravity.START));
+        homeDrawer = overlay;
+        root.addView(overlay, -1, -1);
+    }
+
+    private void closeHomeDrawer() {
+        if (homeDrawer == null) return;
+        root.removeView(homeDrawer);
+        homeDrawer = null;
+    }
+
+    private View drawerSection(String s) {
+        TextView t = Ui.text(this, s, 13, GREY, Gravity.START);
+        t.setPadding(dp(24), dp(16), dp(24), dp(4));
+        return t;
+    }
+
+    private View drawerEntry(int icon, String name, boolean on, Runnable run) {
+        LinearLayout l = new LinearLayout(this);
+        l.setGravity(Gravity.CENTER_VERTICAL);
+        l.setPadding(dp(24), 0, dp(16), 0);
+        if (on) l.setBackground(Ui.round(this, Look.active(), 28));
+        ImageView i = new ImageView(this);
+        i.setImageResource(icon);
+        i.setColorFilter(Look.text());
+        l.addView(i, dp(22), dp(22));
+        TextView t = Ui.text(this, name, 16, Look.text(), Gravity.START);
+        t.setPadding(dp(20), 0, 0, 0);
+        l.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
+        l.setOnClickListener(v -> { closeHomeDrawer(); run.run(); });
+        FrameLayout f = new FrameLayout(this);
+        f.setPadding(dp(8), dp(2), dp(8), dp(2));
+        f.addView(l, -1, dp(52));
+        return f;
     }
 
     private void walk(File dir, List<File> out, int depth) {
@@ -203,7 +349,7 @@ public class DocsActivity extends Activity {
         for (File f : fs) {
             String n = f.getName();
             if (n.startsWith(".")) continue;
-            if (f.isDirectory()) { if (!n.equals("Android") && !n.equals("DuckGallery")) walk(f, out, depth + 1); }
+            if (f.isDirectory()) { if (!n.equals("Android") && !n.equals("DuckGallery") && !n.equals("MIUI") && !n.toLowerCase(Locale.ROOT).contains("battery") && !n.toLowerCase(Locale.ROOT).contains("cache") && !n.toLowerCase(Locale.ROOT).contains("log")) walk(f, out, depth + 1); }
             else if (isDoc(n)) out.add(f);
         }
     }
@@ -214,7 +360,7 @@ public class DocsActivity extends Activity {
         if (d < 0) return false;
         String e = n.substring(d + 1);
         if (e.equals("pdf")) return true;
-        for (String t : TEXT_EXT) if (t.equals(e) && !e.equals("java") && !e.equals("py") && !e.equals("js") && !e.equals("css") && !e.equals("kt")) return true;
+        for (String t : new String[]{"txt", "md", "csv", "json", "log", "srt"}) if (t.equals(e)) return true;
         return false;
     }
 
@@ -350,12 +496,19 @@ public class DocsActivity extends Activity {
         canvasView.setVisibility(View.GONE);
         stage.addView(canvasView, -1, -1);
 
-        toolbar = new LinearLayout(this);
-        toolbar.setGravity(Gravity.CENTER);
-        toolbar.setPadding(dp(8), dp(4), dp(8), dp(6));
-        page.addView(toolbar, -1, dp(68));
+        makeToolbar(page);
         drawToolbar();
         applyNight();
+    }
+
+    private void makeToolbar(LinearLayout page) {
+        toolbar = new LinearLayout(this);
+        toolbar.setGravity(Gravity.CENTER);
+        toolbar.setPadding(dp(6), dp(4), dp(6), dp(4));
+        toolbar.setBackground(Ui.round(this, Look.bar(), 30));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(66));
+        lp.setMargins(dp(12), dp(4), dp(12), dp(10));
+        page.addView(toolbar, lp);
     }
 
     private void drawToolbar() {
@@ -876,22 +1029,39 @@ public class DocsActivity extends Activity {
         page.addView(header(docName, this::backFromText, R.drawable.ic_more, this::textMenu), -1, dp(76));
         editor = new EditText(this);
         editor.setBackground(null);
+        editor.setHint("Escribe aquí…");
+        editor.setHintTextColor(GREY);
         editor.setText(content);
         editor.setTextColor(Look.text());
         editor.setTextSize(textSize);
+        editor.setLineSpacing(0, 1.15f);
         editor.setGravity(Gravity.TOP | Gravity.START);
         editor.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        editor.setPadding(dp(18), dp(8), dp(18), dp(8));
+        editor.setPadding(dp(20), dp(18), dp(20), dp(18));
+        final TextView counter = Ui.text(this, "", 12, GREY, Gravity.END);
         editor.addTextChangedListener(new TextWatcher() {
-            public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
-            public void onTextChanged(CharSequence s, int a, int b, int c) { dirty = true; }
+            public void beforeTextChanged(CharSequence x, int a, int b, int c) { }
+            public void onTextChanged(CharSequence x, int a, int b, int c) {
+                dirty = true;
+                String t = x.toString().trim();
+                counter.setText((t.isEmpty() ? 0 : t.split("\\s+").length) + " palabras  ·  " + x.length() + " caracteres");
+            }
             public void afterTextChanged(Editable e) { }
         });
-        page.addView(editor, new LinearLayout.LayoutParams(-1, 0, 1));
-        toolbar = new LinearLayout(this);
-        toolbar.setGravity(Gravity.CENTER);
-        toolbar.setPadding(dp(8), dp(4), dp(8), dp(6));
-        page.addView(toolbar, -1, dp(68));
+        {
+            String t = content.trim();
+            counter.setText((t.isEmpty() ? 0 : t.split("\\s+").length) + " palabras  ·  " + content.length() + " caracteres");
+        }
+        LinearLayout sheet = new LinearLayout(this);
+        sheet.setOrientation(LinearLayout.VERTICAL);
+        sheet.setBackground(Ui.round(this, Look.card(), 26));
+        sheet.addView(editor, new LinearLayout.LayoutParams(-1, 0, 1));
+        counter.setPadding(dp(20), dp(4), dp(20), dp(12));
+        sheet.addView(counter);
+        LinearLayout.LayoutParams shl = new LinearLayout.LayoutParams(-1, 0, 1);
+        shl.setMargins(dp(12), dp(4), dp(12), dp(8));
+        page.addView(sheet, shl);
+        makeToolbar(page);
         bar(R.drawable.ic_search, "Buscar", this::findDialog);
         bar(R.drawable.ic_zoom_in, "Letra +", () -> size(1));
         bar(R.drawable.ic_zoom_out, "Letra −", () -> size(-1));
@@ -1021,7 +1191,8 @@ public class DocsActivity extends Activity {
     }
 
     @Override public void onBackPressed() {
-        if (renderer != null) backFromPdf();
+        if (homeDrawer != null) closeHomeDrawer();
+        else if (renderer != null) backFromPdf();
         else if (editor != null) backFromText();
         else finish();
     }
