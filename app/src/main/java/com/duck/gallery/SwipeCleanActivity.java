@@ -82,6 +82,13 @@ public class SwipeCleanActivity extends Activity {
         review.setOnClickListener(v -> showReview());
         top.addView(review);
         page.addView(top, -1, dp(52));
+        progress = new android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        progress.setMax(Math.max(1, files.size()));
+        progress.setProgressTintList(android.content.res.ColorStateList.valueOf(Ui.BLUE));
+        progress.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(Look.card()));
+        LinearLayout.LayoutParams pgl = new LinearLayout.LayoutParams(-1, dp(4));
+        pgl.setMargins(dp(16), 0, dp(16), dp(4));
+        page.addView(progress, pgl);
 
         strip = new LinearLayout(this);
         strip.setPadding(dp(10), dp(4), 0, dp(4));
@@ -107,31 +114,45 @@ public class SwipeCleanActivity extends Activity {
 
         card = new FrameLayout(this);
         card.setPadding(dp(6), 0, dp(6), 0);
+        card.setClipChildren(false);
+        card.setClipToPadding(false);
+        tintBg = new View(this);
+        tintBg.setAlpha(0f);
+        FrameLayout.LayoutParams tl = new FrameLayout.LayoutParams(-1, -1);
+        tl.setMargins(dp(6), dp(2), dp(6), dp(2));
+        card.addView(tintBg, tl);
         photo = new ZoomImageView(this, null);
         photo.pager = this::drag;
         photo.tap = () -> { if (!reviewing && !animating && cur < files.size()) openFull(); };
-        photo.setBackground(Ui.round(this, Look.card(), 22));
+        photo.setBackground(Ui.round(this, Look.card(), 28));
+        photo.setElevation(dp(6));
         photo.setClipToOutline(true);
-        card.addView(photo, -1, -1);
+        FrameLayout.LayoutParams pl = new FrameLayout.LayoutParams(-1, -1);
+        pl.setMargins(0, dp(2), 0, dp(2));
+        card.addView(photo, pl);
         play = new ImageView(this);
         play.setImageResource(R.drawable.ic_video);
         play.setColorFilter(Color.WHITE);
         play.setBackground(Ui.round(this, 0x99000000, 30));
         play.setPadding(dp(14), dp(14), dp(14), dp(14));
         card.addView(play, new FrameLayout.LayoutParams(dp(60), dp(60), Gravity.CENTER));
-        stampDelete = stamp("ELIMINAR", RED, Gravity.TOP | Gravity.END, 14);
-        stampKeep = stamp("CONSERVAR", GREEN, Gravity.TOP | Gravity.START, -14);
+        stampDelete = stamp("✕  Eliminar", RED, Gravity.TOP | Gravity.END, 14);
+        stampKeep = stamp("✓  Conservar", GREEN, Gravity.TOP | Gravity.START, -14);
         card.addView(stampDelete);
         card.addView(stampKeep);
         page.addView(card, new LinearLayout.LayoutParams(-1, 0, 1));
 
         LinearLayout buttons = new LinearLayout(this);
         buttons.setGravity(Gravity.CENTER);
-        buttons.setPadding(0, dp(8), 0, dp(10));
+        buttons.setPadding(dp(6), dp(5), dp(6), dp(5));
+        buttons.setBackground(Ui.round(this, Look.bar(), 30));
         buttons.addView(pillButton(R.drawable.ic_trash, RED, () -> decide(DELETE, -1)), pillLp());
         buttons.addView(pillButton(R.drawable.ic_restore, GOLD, this::undo), pillLp());
         buttons.addView(pillButton(R.drawable.ic_check, GREEN, () -> decide(KEEP, 1)), pillLp());
-        page.addView(buttons, -1, -2);
+        LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(-2, -2);
+        bl.gravity = Gravity.CENTER_HORIZONTAL;
+        bl.setMargins(0, dp(6), 0, dp(12));
+        page.addView(buttons, bl);
 
         setContentView(root);
         cur = 0;
@@ -147,8 +168,8 @@ public class SwipeCleanActivity extends Activity {
     private int GREY() { return Look.light ? 0xFF666666 : 0xFF9A9A9A; }
 
     private LinearLayout.LayoutParams pillLp() {
-        LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(dp(84), dp(42));
-        l.setMargins(dp(8), 0, dp(8), 0);
+        LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(dp(80), dp(46));
+        l.setMargins(dp(4), 0, dp(4), 0);
         return l;
     }
 
@@ -179,14 +200,11 @@ public class SwipeCleanActivity extends Activity {
     }
 
     private TextView stamp(String text, int color, int gravity, float rot) {
-        TextView t = Ui.text(this, text, 26, color, Gravity.CENTER);
+        TextView t = Ui.text(this, text, 17, Color.WHITE, Gravity.CENTER);
         t.setTypeface(Typeface.DEFAULT_BOLD);
-        t.setPadding(dp(14), dp(6), dp(14), dp(6));
-        android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
-        g.setStroke(dp(3), color);
-        g.setCornerRadius(dp(10));
-        g.setColor(0x66000000);
-        t.setBackground(g);
+        t.setPadding(dp(18), dp(8), dp(18), dp(8));
+        t.setBackground(Ui.round(this, color, 22));
+        t.setElevation(dp(8));
         t.setRotation(rot);
         t.setAlpha(0f);
         FrameLayout.LayoutParams l = new FrameLayout.LayoutParams(-2, -2, gravity);
@@ -208,6 +226,7 @@ public class SwipeCleanActivity extends Activity {
         review.setText(marked > 0 ? "Revisar (" + marked + ")" : "Revisar");
         review.setAlpha(marked > 0 ? 1f : 0.5f);
         paintStrip();
+        progress.setProgress(Math.min(cur, files.size()));
         if (cur >= files.size()) {
             photo.setImageDrawable(null);
             play.setVisibility(View.GONE);
@@ -284,6 +303,8 @@ public class SwipeCleanActivity extends Activity {
 
     // ---- Swipe ----
 
+    private View tintBg;
+    private android.widget.ProgressBar progress;
     private float downX;
     private VelocityTracker tracker;
     private boolean moved;
@@ -301,11 +322,14 @@ public class SwipeCleanActivity extends Activity {
                 if (tracker == null) return true;
                 tracker.addMovement(e);
                 float dx = e.getRawX() - downX;
-                if (Math.abs(dx) > dp(8)) moved = true;
+                if (Math.abs(dx) > dp(3)) moved = true;
                 if (!moved) return true;
+                dx *= 1.3f; // the photo runs a little ahead of the finger
                 photo.setTranslationX(dx);
-                photo.setRotation(dx / Math.max(1, card.getWidth()) * 14f);
-                float f = Math.min(1f, Math.abs(dx) / (card.getWidth() * 0.35f));
+                photo.setRotation(dx / Math.max(1, card.getWidth()) * 16f);
+                float f = Math.min(1f, Math.abs(dx) / (card.getWidth() * 0.2f));
+                tintBg.setBackground(Ui.round(this, dx < 0 ? RED : GREEN, 28));
+                tintBg.setAlpha(f * 0.9f);
                 stampDelete.setAlpha(dx < 0 ? f : 0);
                 stampKeep.setAlpha(dx > 0 ? f : 0);
                 return true;
@@ -319,7 +343,8 @@ public class SwipeCleanActivity extends Activity {
                 tracker.recycle();
                 tracker = null;
                 if (!moved) return true;
-                boolean far = Math.abs(dx) > card.getWidth() * 0.3f || (Math.abs(vx) > 1400 && Math.abs(dx) > dp(40));
+                dx *= 1.3f;
+                boolean far = Math.abs(dx) > card.getWidth() * 0.14f || (Math.abs(vx) > 500 && Math.abs(dx) > dp(14));
                 if (far && e.getActionMasked() == MotionEvent.ACTION_UP) decide(dx < 0 ? DELETE : KEEP, dx < 0 ? -1 : 1);
                 else snapBack();
                 return true;
@@ -330,6 +355,7 @@ public class SwipeCleanActivity extends Activity {
 
     private void snapBack() {
         photo.animate().translationX(0).rotation(0).setDuration(160).start();
+        tintBg.animate().alpha(0).setDuration(140).start();
         stampDelete.animate().alpha(0).setDuration(120).start();
         stampKeep.animate().alpha(0).setDuration(120).start();
     }
@@ -340,6 +366,8 @@ public class SwipeCleanActivity extends Activity {
         animating = true;
         stampDelete.setAlpha(what == DELETE ? 1f : 0f);
         stampKeep.setAlpha(what == KEEP ? 1f : 0f);
+        tintBg.setBackground(Ui.round(this, what == DELETE ? RED : GREEN, 28));
+        tintBg.setAlpha(0.9f);
         photo.animate().translationX(side * card.getWidth() * 1.2f).rotation(side * 18f).setDuration(190)
                 .setListener(new AnimatorListenerAdapter() {
                     @Override public void onAnimationEnd(Animator a) {
@@ -351,6 +379,7 @@ public class SwipeCleanActivity extends Activity {
                         photo.setRotation(0);
                         stampDelete.setAlpha(0);
                         stampKeep.setAlpha(0);
+                        tintBg.setAlpha(0);
                         animating = false;
                         refresh();
                     }
