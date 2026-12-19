@@ -49,6 +49,13 @@ final class Vault {
 
     static void clear(Context c) { prefs(c).edit().clear().apply(); }
 
+    static void setOptions(Context c, String name, boolean lockOnScreenOff, boolean useTrash) {
+        prefs(c).edit().putString("name", name).putBoolean("lockOff", lockOnScreenOff).putBoolean("useTrash", useTrash).apply();
+    }
+    static String name(Context c) { return prefs(c).getString("name", "Bóveda"); }
+    static boolean lockOnScreenOff(Context c) { return prefs(c).getBoolean("lockOff", true); }
+    static boolean useTrash(Context c) { return prefs(c).getBoolean("useTrash", false); }
+
     static boolean check(Context c, String secret) {
         String salt = prefs(c).getString("salt", null), want = prefs(c).getString("hash", null);
         if (salt == null || want == null) return false;

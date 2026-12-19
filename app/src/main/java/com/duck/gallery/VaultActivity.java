@@ -18,6 +18,7 @@ import java.util.function.Consumer;
 public class VaultActivity extends Activity {
     private static final int RED = 0xFFFF6B6B, GREY = 0xFF999999;
 
+    private android.content.BroadcastReceiver screenOff;
     private FrameLayout stage;
     private boolean internal, unlocked, selecting;
     private int fails;
@@ -38,7 +39,15 @@ public class VaultActivity extends Activity {
         stage = new FrameLayout(this);
         stage.setFitsSystemWindows(true);
         setContentView(stage);
-        if (Vault.has(this)) unlock(null); else chooseMethod(false);
+        screenOff = new android.content.BroadcastReceiver() {
+            @Override public void onReceive(android.content.Context c, Intent i) {
+                if (unlocked && Vault.lockOnScreenOff(VaultActivity.this)) finish();
+            }
+        };
+        registerReceiver(screenOff, new android.content.IntentFilter(Intent.ACTION_SCREEN_OFF));
+        if (Vault.has(this)) unlock(null);
+        else if (getIntent().hasExtra("method")) enter(getIntent().getIntExtra("method", Vault.WORDS), false, null);
+        else chooseMethod(false);
     }
 
     @Override protected void onResume() {
@@ -56,6 +65,11 @@ public class VaultActivity extends Activity {
             picked.retainAll(items);
             refreshContent();
         }
+    }
+
+    @Override protected void onDestroy() {
+        super.onDestroy();
+        if (screenOff != null) { try { unregisterReceiver(screenOff); } catch (RuntimeException ignored) { } }
     }
 
     @Override protected void onStop() {
@@ -298,7 +312,7 @@ public class VaultActivity extends Activity {
     }
 
     private void refreshContent() {
-        title.setText(selecting ? picked.size() + (picked.size() == 1 ? " seleccionado" : " seleccionados") : "Bóveda");
+        title.setText(selecting ? picked.size() + (picked.size() == 1 ? " seleccionado" : " seleccionados") : Vault.name(this));
         cancel.setVisibility(selecting ? View.VISIBLE : View.GONE);
         more.setVisibility(selecting ? View.GONE : View.VISIBLE);
         empty.setVisibility(items.isEmpty() ? View.VISIBLE : View.GONE);
@@ -310,11 +324,20 @@ public class VaultActivity extends Activity {
                 Util.toast(this, "Devueltos a su álbum");
                 reload();
             });
-            action("Eliminar", R.drawable.ic_trash, () -> Util.confirm(this,
-                    "¿Eliminar para siempre? No se puede recuperar.", () -> {
+            action("Eliminar", R.drawable.ic_trash, () -> {
+                if (Vault.useTrash(this)) {
+                    Util.confirm(this, "¿Enviar lo seleccionado a la papelera?", () -> {
+                        Store.trash(this, new ArrayList<>(picked));
+                        Library.stale = true;
+                        reload();
+                    });
+                } else {
+                    Util.confirm(this, "¿Eliminar para siempre? No se puede recuperar.", () -> {
                         Vault.destroy(picked);
                         reload();
-                    }));
+                    });
+                }
+            });
         }
         adapter.notifyDataSetChanged();
     }

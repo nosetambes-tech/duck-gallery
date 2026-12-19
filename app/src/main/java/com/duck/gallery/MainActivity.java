@@ -23,6 +23,7 @@ import java.io.*;
 import java.security.MessageDigest;
 import java.text.SimpleDateFormat;
 import java.util.*;
+import java.util.function.Supplier;
 import java.util.concurrent.*;
 
 public class MainActivity extends Activity {
@@ -39,6 +40,7 @@ public class MainActivity extends Activity {
         boolean cards, header;
         List<File> group;       // files under a month title
         View view;             // ready-made row
+        File listFile;         // one file or album shown as a list line
     }
 
     private int tab = PHOTOS, screen = NONE, filter = ALL;
@@ -70,6 +72,7 @@ public class MainActivity extends Activity {
         watchCrashes();
         Index.init(this);
         new Thread(Index::build, "index").start();
+        if (state == null) tab = pref("startTab", PHOTOS);
         if (state != null) {
             tab = state.getInt("tab");
             screen = state.getInt("screen");
@@ -287,7 +290,7 @@ public class MainActivity extends Activity {
     }
 
     private int columns() { return pref("columns", 4); }
-    private int albumColumns() { return pref("albumColumns", 3); }
+    private int albumColumns() { return pref("albumLayout", 0) == 1 ? 2 : pref("albumColumns", 3); }
 
     private boolean matches(File f) {
         if (filter == IMAGES) return !Util.isVideo(f) && !Util.isGif(f);
@@ -309,7 +312,7 @@ public class MainActivity extends Activity {
         else buildAlbums();
         if (!selected.isEmpty()) {
             Set<File> visible = new HashSet<>();
-            for (Row r : rows) if (r.files != null) visible.addAll(r.files);
+            for (Row r : rows) { if (r.files != null) visible.addAll(r.files); if (r.listFile != null) visible.add(r.listFile); }
             selected.retainAll(visible);
         }
         refresh();
@@ -394,37 +397,114 @@ public class MainActivity extends Activity {
         return box;
     }
 
+    private long dateOf(File f) {
+        Long d = library.dates.get(f);
+        return d != null ? d : f.lastModified();
+    }
+
+    /** Orders photos the way the person chose in "Cambiar diseño". */
+    private void orderFiles(List<File> files) {
+        int by = pref("photoSort", 0);
+        Comparator<File> c;
+        switch (by) {
+            case 1: c = (x, y) -> x.getName().compareToIgnoreCase(y.getName()); break;
+            case 2: c = (x, y) -> Long.compare(y.length(), x.length()); break;
+            case 3: c = (x, y) -> {
+                int p = String.valueOf(x.getParent()).compareToIgnoreCase(String.valueOf(y.getParent()));
+                return p != 0 ? p : x.getName().compareToIgnoreCase(y.getName());
+            }; break;
+            case 4: Collections.shuffle(files); return;
+            default: c = (x, y) -> Long.compare(dateOf(y), dateOf(x));
+        }
+        files.sort(c);
+        if (pref("photoDir", 0) == 1) Collections.reverse(files);
+    }
+
+    /** Photos as a grid or as list lines, depending on the chosen layout. */
+    private void addFiles(List<File> files) {
+        if (pref("layout", 0) == 2) {
+            for (File f : files) {
+                Row r = new Row();
+                r.listFile = f;
+                rows.add(r);
+            }
+        } else addRows(files, columns(), false);
+    }
+
+    private View listLine(File f) {
+        LinearLayout r = new LinearLayout(this);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(dp(14), dp(6), dp(14), dp(6));
+        boolean on = selected.contains(f);
+        if (on) r.setBackground(round(Look.active(), 18));
+        ImageView im = new ImageView(this);
+        im.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        im.setClipToOutline(true);
+        im.setBackground(round(Look.card(), 14));
+        File shown = f;
+        if (f.isDirectory()) {
+            Library.Info info = loaded ? library.info(f) : null;
+            shown = info != null ? info.cover : null;
+        }
+        if (shown != null) Thumbs.load(im, shown, shown.lastModified(), dp(120));
+        else { im.setImageResource(R.drawable.ic_folder); im.setColorFilter(0xFF999999); im.setPadding(dp(14), dp(14), dp(14), dp(14)); }
+        r.addView(im, dp(58), dp(58));
+        LinearLayout w = new LinearLayout(this);
+        w.setOrientation(LinearLayout.VERTICAL);
+        w.setPadding(dp(14), 0, dp(8), 0);
+        TextView t = text(f.isDirectory() ? name(f) : f.getName(), 16, Gravity.START);
+        t.setMaxLines(1);
+        t.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+        w.addView(t);
+        String sub;
+        if (f.isDirectory()) {
+            Library.Info info = loaded ? library.info(f) : null;
+            sub = info == null ? "" : info.total + (info.total == 1 ? " elemento" : " elementos");
+        } else {
+            sub = Formatter.formatFileSize(this, f.length()) + "  ·  " + new SimpleDateFormat("d MMM yyyy", new Locale("es", "CO")).format(new Date(dateOf(f)));
+        }
+        TextView s = text(sub, 12, Gravity.START);
+        s.setTextColor(0xFF999999);
+        w.addView(s);
+        r.addView(w, new LinearLayout.LayoutParams(0, -2, 1));
+        if (selecting) r.addView(circle(on, Look.text(), Look.background()), dp(26), dp(26));
+        r.setOnClickListener(v -> tap(f));
+        r.setOnLongClickListener(v -> { toggle(f); return true; });
+        return r;
+    }
+
     private void buildTimeline() {
-        SimpleDateFormat month = new SimpleDateFormat("MMMM yyyy", new Locale("es", "CO"));
-        Calendar cal = Calendar.getInstance();
-        long from = 0, to = 0; // the month being filled; photos come newest first
+        List<File> all = new ArrayList<>();
+        for (File f : library.media) if (matches(f)) all.add(f);
+        if (all.isEmpty()) {
+            rows.add(label(loaded ? "No hay archivos" : "Cargando…"));
+            return;
+        }
+        orderFiles(all);
+        int sections = pref("sections", 0);
+        if (pref("photoSort", 0) != 0 || sections == 2) {
+            addFiles(all);
+            return;
+        }
+        Locale es = new Locale("es", "CO");
+        SimpleDateFormat fmt = new SimpleDateFormat(sections == 1 ? "d 'de' MMMM yyyy" : "MMMM yyyy", es);
+        String last = null;
         List<File> group = new ArrayList<>();
-        Row monthRow = null;
-        for (File f : library.media) {
-            if (!matches(f)) continue;
-            long when = library.dates.get(f);
-            if (monthRow == null || when < from || when >= to) {
-                addRows(group, columns(), false);
+        Row title = null;
+        for (File f : all) {
+            String key = fmt.format(new Date(dateOf(f)));
+            if (!key.equals(last)) {
+                addFiles(group);
                 group.clear();
-                cal.setTimeInMillis(when);
-                cal.set(Calendar.DAY_OF_MONTH, 1);
-                cal.set(Calendar.HOUR_OF_DAY, 0);
-                cal.set(Calendar.MINUTE, 0);
-                cal.set(Calendar.SECOND, 0);
-                cal.set(Calendar.MILLISECOND, 0);
-                from = cal.getTimeInMillis();
-                String m = month.format(cal.getTime());
-                cal.add(Calendar.MONTH, 1);
-                to = cal.getTimeInMillis();
-                monthRow = label(m.substring(0, 1).toUpperCase() + m.substring(1));
-                monthRow.group = new ArrayList<>();
-                rows.add(monthRow);
+                last = key;
+                title = label(key.substring(0, 1).toUpperCase() + key.substring(1));
+                title.group = new ArrayList<>();
+                rows.add(title);
             }
             group.add(f);
-            monthRow.group.add(f);
+            title.group.add(f);
         }
-        addRows(group, columns(), false);
-        if (monthRow == null) rows.add(label(loaded ? "No hay archivos" : "Cargando…"));
+        addFiles(group);
     }
 
     private void buildAlbums() {
@@ -439,7 +519,13 @@ public class MainActivity extends Activity {
         shownAlbums = new ArrayList<>(albums);
         if (reorderOn()) rows.add(wrap(pill("Arrastra los álbumes para ordenarlos  ·  Listo", () -> { reordering = false; build(); })));
         if (!query.isEmpty()) rows.add(wrap(pill("✕  Quitar búsqueda: " + query, () -> { query = ""; build(); })));
-        addRows(albums, albumColumns(), true);
+        if (pref("albumLayout", 0) == 2) {
+            for (File f : albums) {
+                Row r = new Row();
+                r.listFile = f;
+                rows.add(r);
+            }
+        } else addRows(albums, albumColumns(), true);
     }
 
     private void buildAlbum() {
@@ -460,7 +546,8 @@ public class MainActivity extends Activity {
         files.removeIf(f -> !matches(f));
         if (!files.isEmpty()) {
             rows.add(label("Archivos  " + files.size()));
-            addRows(files, columns(), false);
+            orderFiles(files);
+            addFiles(files);
         }
     }
 
@@ -712,9 +799,22 @@ public class MainActivity extends Activity {
             names.add("Seleccionar");
             runs.add(() -> { selecting = true; refresh(); });
         }
-        if (screen == NONE && (dir != null || tab == PHOTOS || tab == ALBUMS)) {
+        if (screen == NONE) {
+            names.add(0, "Cambiar diseño");
+            runs.add(0, this::changeDesign);
             names.add("Foto aleatoria");
             runs.add(this::randomPhoto);
+            names.add("Presentación");
+            runs.add(this::slideshow);
+            if (dir == null) {
+                names.add("Estadísticas");
+                runs.add(this::stats);
+                names.add("Fijar como inicio");
+                runs.add(() -> {
+                    getPreferences(MODE_PRIVATE).edit().putInt("startTab", tab).apply();
+                    Util.toast(this, "Archivitos abrirá en " + (tab == PHOTOS ? "Fotos" : "Álbumes"));
+                });
+            }
         }
         if (dir != null) {
             names.add("Nuevo subálbum");
@@ -740,8 +840,10 @@ public class MainActivity extends Activity {
             runs.add(() -> setPref(key, Math.min(max, now + 1)));
         }
         if (albumsTab) {
-            names.add("Ordenar álbumes");
-            runs.add(this::chooseSort);
+            names.add("Crear álbum");
+            runs.add(this::newAlbum);
+            names.add("Crear una caja fuerte");
+            runs.add(this::createVault);
             names.add("Mover álbumes de lugar");
             runs.add(this::startReorder);
             names.add("Álbumes ocultos");
@@ -811,7 +913,7 @@ public class MainActivity extends Activity {
     }
 
     private static int menuGroup(String n) {
-        if (n.equals("Seleccionar") || n.equals("Foto aleatoria")) return 0;
+        if (n.equals("Seleccionar") || n.equals("Cambiar diseño")) return 0;
         if (n.equals("Todo") || n.equals("Imágenes") || n.equals("Videos") || n.equals("GIFs")) return 1;
         if (n.startsWith("Miniaturas")) return 2;
         if (n.contains("lbumes") || n.contains("lbum")) return n.equals("Nuevo subálbum") ? 4 : 3;
@@ -822,6 +924,12 @@ public class MainActivity extends Activity {
         switch (n) {
             case "Seleccionar": return R.drawable.ic_check;
             case "Foto aleatoria": return R.drawable.ic_shuffle;
+            case "Cambiar diseño": return R.drawable.ic_albums;
+            case "Presentación": return R.drawable.ic_play;
+            case "Estadísticas": return R.drawable.ic_usage;
+            case "Fijar como inicio": return R.drawable.ic_pages;
+            case "Crear álbum": return R.drawable.ic_add;
+            case "Crear una caja fuerte": return R.drawable.ic_lock;
             case "Todo": return R.drawable.ic_albums;
             case "Imágenes": return R.drawable.ic_photos;
             case "Videos": return R.drawable.ic_video;
@@ -971,6 +1079,290 @@ public class MainActivity extends Activity {
         startActivity(new Intent(this, ViewerActivity.class).putExtra("path", pick.getPath()));
     }
 
+    // ---- Cambiar diseño ----
+
+    private View designRow(int icon, String heading, Supplier<String> value, Runnable open) {
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout head = new LinearLayout(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        ImageView i = new ImageView(this);
+        i.setImageResource(icon);
+        i.setColorFilter(Ui.BLUE);
+        head.addView(i, dp(20), dp(20));
+        TextView h = text(heading.toUpperCase(new Locale("es")), 13, Gravity.START);
+        h.setTextColor(0xFF999999);
+        h.setTypeface(Typeface.DEFAULT_BOLD);
+        h.setPadding(dp(10), 0, 0, 0);
+        head.addView(h);
+        col.addView(head);
+        LinearLayout box = new LinearLayout(this);
+        box.setGravity(Gravity.CENTER_VERTICAL);
+        box.setBackground(round(Look.card(), 16));
+        box.setPadding(dp(16), 0, dp(14), 0);
+        TextView v = text(value.get(), 16, Gravity.START);
+        box.addView(v, new LinearLayout.LayoutParams(0, -2, 1));
+        box.addView(text("▾", 16, Gravity.CENTER));
+        box.setTag(v);
+        box.setOnClickListener(x -> open.run());
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(48));
+        lp.topMargin = dp(8);
+        col.addView(box, lp);
+        col.setPadding(0, 0, 0, dp(18));
+        col.setTag(new Object[]{v, value});
+        return col;
+    }
+
+    private void changeDesign() {
+        final boolean albums = dir == null && tab == ALBUMS;
+        final int[] st = albums
+                ? new int[]{pref("albumLayout", 0), pref("sort", 0) == 3 ? 3 : pref("sort", 0), pref("albumDir", 0), 0}
+                : new int[]{pref("layout", 0), pref("photoSort", 0), pref("photoDir", 0), pref("sections", 0)};
+        final String[] layouts = albums ? new String[]{"Cuadrícula", "Mosaico", "Lista"} : new String[]{"Cuadrícula", "Mosaico", "Lista"};
+        final String[] sorts = albums ? new String[]{"Por nombre", "Más recientes", "Más archivos", "Mi orden"}
+                : new String[]{"Por fecha", "Por nombre", "Por tamaño", "Por álbum", "Aleatoriamente"};
+        final String[] secs = {"Por mes", "Por día", "Sin secciones"};
+        final List<View> rowsList = new ArrayList<>();
+        final Runnable[] refreshAll = {null};
+        final Supplier<String[]> dirs = () -> {
+            if (albums) return new String[]{"De la A a la Z", "De la Z a la A"};
+            switch (st[1]) {
+                case 1: return new String[]{"De la A a la Z", "De la Z a la A"};
+                case 2: return new String[]{"El más grande primero", "El más pequeño primero"};
+                case 3: return new String[]{"De la A a la Z", "De la Z a la A"};
+                default: return new String[]{"El más nuevo primero", "El más viejo primero"};
+            }
+        };
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setBackground(round(Look.dialog(), 30));
+        box.setPadding(dp(22), dp(22), dp(22), dp(12));
+        TextView title = text("Cambiar diseño", 21, Gravity.START);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setPadding(0, 0, 0, dp(18));
+        box.addView(title);
+        View r1 = designRow(R.drawable.ic_albums, "Disposición", () -> layouts[st[0]], () -> {
+            Ui.Menu mm = new Ui.Menu(this).title("Disposición");
+            for (int i = 0; i < layouts.length; i++) {
+                final int k = i;
+                mm.add(layouts[i], i == 2 ? R.drawable.ic_menu : i == 1 ? R.drawable.ic_albums : R.drawable.ic_photos, st[0] == i, () -> { st[0] = k; refreshAll[0].run(); });
+            }
+            mm.show();
+        });
+        View r2 = designRow(R.drawable.ic_sort, "Ordenar", () -> sorts[st[1]], () -> {
+            Ui.Menu mm = new Ui.Menu(this).title("Ordenar");
+            for (int i = 0; i < sorts.length; i++) {
+                final int k = i;
+                mm.add(sorts[i], albums ? R.drawable.ic_sort : i == 4 ? R.drawable.ic_shuffle : R.drawable.ic_sort, st[1] == i, () -> { st[1] = k; st[2] = 0; refreshAll[0].run(); });
+            }
+            mm.show();
+        });
+        View r3 = designRow(R.drawable.ic_restore, "Dirección", () -> dirs.get()[Math.min(1, st[2])], () -> {
+            String[] d = dirs.get();
+            new Ui.Menu(this).title("Dirección")
+                    .add(d[0], R.drawable.ic_sort, st[2] == 0, () -> { st[2] = 0; refreshAll[0].run(); })
+                    .add(d[1], R.drawable.ic_sort, st[2] == 1, () -> { st[2] = 1; refreshAll[0].run(); })
+                    .show();
+        });
+        View r4 = albums ? null : designRow(R.drawable.ic_recent, "Secciones", () -> secs[st[3]], () -> {
+            Ui.Menu mm = new Ui.Menu(this).title("Secciones");
+            for (int i = 0; i < secs.length; i++) {
+                final int k = i;
+                mm.add(secs[i], R.drawable.ic_recent, st[3] == i, () -> { st[3] = k; refreshAll[0].run(); });
+            }
+            mm.show();
+        });
+        rowsList.add(r1); rowsList.add(r2); rowsList.add(r3);
+        if (r4 != null) rowsList.add(r4);
+        for (View v : rowsList) box.addView(v);
+        refreshAll[0] = () -> {
+            for (View v : rowsList) {
+                Object[] tag = (Object[]) v.getTag();
+                ((TextView) tag[0]).setText(((Supplier<String>) tag[1]).get());
+            }
+            boolean hide = !albums && st[1] == 4 || albums && st[1] == 3;
+            r3.setVisibility(hide ? View.GONE : View.VISIBLE);
+            if (r4 != null) r4.setVisibility(st[1] != 0 ? View.GONE : View.VISIBLE);
+        };
+        refreshAll[0].run();
+
+        Dialog d = new Dialog(this);
+        d.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        LinearLayout buttons = new LinearLayout(this);
+        buttons.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+        TextView no = text("Cancelar", 15, Gravity.CENTER);
+        no.setPadding(dp(18), 0, dp(18), 0);
+        no.setOnClickListener(v -> d.dismiss());
+        TextView ok = text("Aplicar", 15, Gravity.CENTER);
+        ok.setTextColor(Color.WHITE);
+        ok.setTypeface(Typeface.DEFAULT_BOLD);
+        ok.setBackground(round(Ui.BLUE, 23));
+        ok.setPadding(dp(24), 0, dp(24), 0);
+        ok.setOnClickListener(v -> {
+            d.dismiss();
+            android.content.SharedPreferences.Editor e = getPreferences(MODE_PRIVATE).edit();
+            if (albums) {
+                e.putInt("albumLayout", st[0]).putInt("sort", st[1]).putInt("albumDir", st[2]);
+            } else {
+                e.putInt("layout", st[0]).putInt("photoSort", st[1]).putInt("photoDir", st[2]).putInt("sections", st[3]);
+            }
+            e.apply();
+            if (albums && st[1] == 3 && getPreferences(MODE_PRIVATE).getString("albumOrder", "").isEmpty()) startReorder();
+            else build();
+        });
+        buttons.addView(no, -2, dp(46));
+        buttons.addView(ok, -2, dp(46));
+        box.addView(buttons);
+        ScrollView sv = new ScrollView(this);
+        sv.setVerticalScrollBarEnabled(false);
+        sv.addView(box);
+        d.setContentView(sv);
+        Window w = d.getWindow();
+        w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+        d.show();
+        w.setLayout(getResources().getDisplayMetrics().widthPixels - dp(36), -2);
+    }
+
+    // ---- Slideshow, statistics, start tab ----
+
+    private void slideshow() {
+        List<File> pool = new ArrayList<>();
+        List<File> src = dir != null ? Util.media(dir) : new ArrayList<>(library.media);
+        for (File f : src) if (f.isFile() && !Util.isVideo(f)) pool.add(f);
+        if (pool.isEmpty()) { Util.toast(this, "No hay fotos para la presentación"); return; }
+        SlideshowActivity.pool = pool;
+        startActivity(new Intent(this, SlideshowActivity.class));
+    }
+
+    private void stats() {
+        final List<File> files = new ArrayList<>(library.media);
+        final int albums = library.albums().size();
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        TextView wait = text("Calculando…", 15, Gravity.START);
+        box.addView(wait);
+        new Dlg(this).setTitle("Estadísticas").setIcon(R.drawable.ic_usage).setView(box).setPositiveButton("Cerrar", null).show();
+        scanner.execute(() -> {
+            int photos = 0, videos = 0, gifs = 0;
+            long total = 0, biggest = 0;
+            File biggestFile = null;
+            Map<String, Integer> byMonth = new HashMap<>(), byAlbum = new HashMap<>();
+            SimpleDateFormat fmt = new SimpleDateFormat("MMMM yyyy", new Locale("es", "CO"));
+            for (File f : files) {
+                if (Util.isVideo(f)) videos++; else if (Util.isGif(f)) gifs++; else photos++;
+                long len = f.length();
+                total += len;
+                if (len > biggest) { biggest = len; biggestFile = f; }
+                byMonth.merge(fmt.format(new Date(dateOf(f))), 1, Integer::sum);
+                byAlbum.merge(f.getParentFile() == null ? "" : f.getParentFile().getName(), 1, Integer::sum);
+            }
+            String bestMonth = "", bestAlbum = "";
+            int bm = 0, ba = 0;
+            for (Map.Entry<String, Integer> e : byMonth.entrySet()) if (e.getValue() > bm) { bm = e.getValue(); bestMonth = e.getKey(); }
+            for (Map.Entry<String, Integer> e : byAlbum.entrySet()) if (e.getValue() > ba) { ba = e.getValue(); bestAlbum = e.getKey(); }
+            final String[][] lines = {
+                    {"Fotos", String.valueOf(photos)}, {"Videos", String.valueOf(videos)}, {"GIFs", String.valueOf(gifs)},
+                    {"Álbumes", String.valueOf(albums)}, {"Espacio usado", Formatter.formatFileSize(this, total)},
+                    {"Archivo más pesado", biggestFile == null ? "-" : Formatter.formatFileSize(this, biggest)},
+                    {"Mes con más archivos", bm == 0 ? "-" : bestMonth + " (" + bm + ")"},
+                    {"Álbum más grande", ba == 0 ? "-" : bestAlbum + " (" + ba + ")"}};
+            runOnUiThread(() -> {
+                box.removeAllViews();
+                for (String[] l : lines) {
+                    LinearLayout row = new LinearLayout(this);
+                    row.setGravity(Gravity.CENTER_VERTICAL);
+                    row.setBackground(round(Look.card(), 14));
+                    row.setPadding(dp(14), 0, dp(14), 0);
+                    TextView a = text(l[0], 14, Gravity.START);
+                    a.setTextColor(0xFF999999);
+                    row.addView(a, new LinearLayout.LayoutParams(0, -2, 1));
+                    TextView b = text(l[1], 15, Gravity.END);
+                    b.setTypeface(Typeface.DEFAULT_BOLD);
+                    row.addView(b);
+                    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(42));
+                    lp.bottomMargin = dp(6);
+                    box.addView(row, lp);
+                }
+            });
+        });
+    }
+
+    // ---- Vault creation ----
+
+    private void createVault() {
+        if (Vault.has(this)) {
+            Util.toast(this, "Ya tienes una caja fuerte");
+            startActivity(new Intent(this, VaultActivity.class));
+            return;
+        }
+        if (getSharedPreferences("vault", MODE_PRIVATE).getBoolean("skipWarning", false)) { vaultForm(); return; }
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        TextView info = text("Los elementos de la caja fuerte sólo están disponibles para esta aplicación y no para otras.\n\n"
+                + "Si desinstalas esta aplicación o borras sus datos, perderás todos estos elementos.", 15, Gravity.START);
+        info.setLineSpacing(0, 1.1f);
+        box.addView(info);
+        LinearLayout line = new LinearLayout(this);
+        line.setGravity(Gravity.CENTER_VERTICAL);
+        line.setPadding(0, dp(16), 0, 0);
+        line.addView(text("No preguntar nuevamente", 15, Gravity.START), new LinearLayout.LayoutParams(0, -2, 1));
+        Switch never = new Switch(this);
+        line.addView(never);
+        box.addView(line);
+        new Dlg(this).setTitle("Caja fuerte").setIcon(R.drawable.ic_lock).setView(box)
+                .setNegativeButton("Cancelar", null)
+                .setPositiveButton("Continuar", (d, w) -> {
+                    if (never.isChecked()) getSharedPreferences("vault", MODE_PRIVATE).edit().putBoolean("skipWarning", true).apply();
+                    vaultForm();
+                }).show();
+    }
+
+    private void vaultForm() {
+        final int[] method = {Vault.WORDS};
+        final String[] names = {"", "Palabras", "Números", "Patrón"};
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        EditText name = new EditText(this);
+        name.setHint("Nombre de la caja");
+        name.setText("Caja fuerte");
+        name.setSingleLine();
+        name.setTextColor(Look.text());
+        name.setHintTextColor(0xFF999999);
+        name.setBackground(round(Look.card(), 16));
+        name.setPadding(dp(16), 0, dp(16), 0);
+        box.addView(name, new LinearLayout.LayoutParams(-1, dp(48)));
+        TextView kind = text("Tipo de bloqueo: Palabras  ▾", 15, Gravity.START);
+        kind.setBackground(round(Look.card(), 16));
+        kind.setGravity(Gravity.CENTER_VERTICAL);
+        kind.setPadding(dp(16), 0, dp(16), 0);
+        kind.setOnClickListener(v -> new Ui.Menu(this).title("Tipo de bloqueo")
+                .add("Palabras", R.drawable.ic_letters, method[0] == Vault.WORDS, () -> { method[0] = Vault.WORDS; kind.setText("Tipo de bloqueo: Palabras  ▾"); })
+                .add("Números", R.drawable.ic_hash, method[0] == Vault.NUMBERS, () -> { method[0] = Vault.NUMBERS; kind.setText("Tipo de bloqueo: Números  ▾"); })
+                .add("Patrón", R.drawable.ic_dialpad, method[0] == Vault.PATTERN, () -> { method[0] = Vault.PATTERN; kind.setText("Tipo de bloqueo: Patrón  ▾"); })
+                .show());
+        LinearLayout.LayoutParams kl = new LinearLayout.LayoutParams(-1, dp(48));
+        kl.topMargin = dp(10);
+        box.addView(kind, kl);
+        Switch lock = new Switch(this), trash = new Switch(this);
+        lock.setChecked(true);
+        trash.setChecked(true);
+        for (Object[] o : new Object[][]{{"Bloquear al apagar la pantalla", lock}, {"Usar papelera", trash}}) {
+            LinearLayout l = new LinearLayout(this);
+            l.setGravity(Gravity.CENTER_VERTICAL);
+            l.setPadding(dp(4), dp(8), dp(4), 0);
+            l.addView(text((String) o[0], 15, Gravity.START), new LinearLayout.LayoutParams(0, -2, 1));
+            l.addView((Switch) o[1]);
+            box.addView(l, -1, dp(52));
+        }
+        new Dlg(this).setTitle("Nueva caja fuerte").setIcon(R.drawable.ic_lock).setView(box)
+                .setNegativeButton("Cancelar", null)
+                .setPositiveButton("Crear", (d, w) -> {
+                    String n = name.getText().toString().trim();
+                    Vault.setOptions(this, n.isEmpty() ? "Caja fuerte" : n, lock.isChecked(), trash.isChecked());
+                    startActivity(new Intent(this, VaultActivity.class).putExtra("method", method[0]));
+                }).show();
+    }
+
     private void chooseSort() {
         String[] n = {"Nombre", "Más recientes", "Más archivos", "Mi orden"};
         Ui.Menu m = new Ui.Menu(this).title("Ordenar álbumes por");
@@ -1022,6 +1414,14 @@ public class MainActivity extends Activity {
         Comparator<File> first = Comparator.comparingInt(
                 f -> f.getName().equals("Camera") ? 0 : f.getName().equals("DCIM") ? 1 : 2);
         albums.sort(first.thenComparing(order));
+        if (pref("albumDir", 0) == 1 && by == 0) {
+            List<File> head = new ArrayList<>(), rest = new ArrayList<>();
+            for (File f : albums) (f.getName().equals("Camera") || f.getName().equals("DCIM") ? head : rest).add(f);
+            Collections.reverse(rest);
+            albums.clear();
+            albums.addAll(head);
+            albums.addAll(rest);
+        }
     }
 
     private String name(File f) {
@@ -1599,6 +1999,7 @@ public class MainActivity extends Activity {
                 line.setOnClickListener(v -> selectGroup(r.group));
                 return line;
             }
+            if (r.listFile != null) return listLine(r.listFile);
             return gridLine(r, old, parent);
         }
 
@@ -1621,7 +2022,7 @@ public class MainActivity extends Activity {
                 line.setTag(cells);
             }
             int columns = r.cards ? albumColumns() : columns();
-            int gap = dp(r.cards ? 11 : 1);
+            int gap = dp(r.cards ? 11 : (pref("layout", 0) == 1 ? 5 : 1));
             int side = r.cards ? dp(14) - gap / 2 : 0;
             int size = (parent.getWidth() - 2 * side) / columns - gap;
             line.setPadding(side, 0, side, 0);
