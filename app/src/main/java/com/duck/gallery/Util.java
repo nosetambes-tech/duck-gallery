@@ -30,6 +30,7 @@ final class Util {
 
     private static boolean ends(File f, String... exts) {
         String n = f.getName().toLowerCase(Locale.ROOT);
+        if (n.endsWith(".avt") || n.endsWith(".del")) n = Vault.nameOf(f).toLowerCase(Locale.ROOT);
         for (String e : exts) if (n.endsWith(e)) return true;
         return false;
     }
@@ -130,6 +131,7 @@ final class Util {
 
     @SuppressWarnings("deprecation")
     static Bitmap load(File f, int maxSide) {
+        if (Vault.inVault(f)) return Vault.decode(f, maxSide, false);
         if (isVideo(f)) return ThumbnailUtils.createVideoThumbnail(f.getPath(),
                 MediaStore.Images.Thumbnails.MINI_KIND);
         BitmapFactory.Options o = new BitmapFactory.Options();
@@ -146,6 +148,7 @@ final class Util {
     /** Small picture for grids: at least `side` pixels, 16-bit color for JPEG (half the memory). */
     @SuppressWarnings("deprecation")
     static Bitmap thumb(File f, int side) {
+        if (Vault.inVault(f)) return Vault.decode(f, side, true);
         if (PhotoLock.is(f)) return PhotoLock.cover(f, side);
         Bitmap system = Index.thumb(f, side);
         if (system != null) return system;

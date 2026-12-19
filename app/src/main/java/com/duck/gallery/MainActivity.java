@@ -643,7 +643,7 @@ public class MainActivity extends Activity {
                 })));
         rows.add(wrap(setting(R.drawable.ic_lock, 0xFF3F51B5, "Bóveda",
                 Vault.has(this) ? "Protegida con " + Vault.methodName(Vault.method(this)) + " · "
-                        + Vault.list().size() + " archivos" : "Protege archivos con un código",
+                        + Vault.count(this) + " archivos" : "Protege archivos con un código",
                 () -> startActivity(new Intent(this, VaultActivity.class)))));
         if (!PhotoLock.list().isEmpty()) rows.add(wrap(setting(R.drawable.ic_lock, 0xFF8E6CF0, "Fotos protegidas (antiguas)",
                 PhotoLock.list().size() + " fotos de la versión anterior", () -> startActivity(new Intent(this, LockedActivity.class)))));
@@ -1572,13 +1572,23 @@ public class MainActivity extends Activity {
             Util.toast(this, "Primero crea tu bóveda en Menú → Ajustes → Bóveda");
             return;
         }
-        Util.confirm(this, "¿Mover lo seleccionado a la bóveda? Saldrá de la galería.", () -> {
-            int failed = Vault.add(this, selected);
-            Util.toast(this, failed > 0 ? "No se pudieron mover: " + failed : "Movido a la bóveda");
-            clearSelection();
-            reload();
-        });
+        final List<File> files = new ArrayList<>(selected);
+        Util.confirm(this, "¿Cifrar lo seleccionado y moverlo a la bóveda? Saldrá de la galería.", () ->
+                VaultAuth.unlockThen(this, () -> Work.run(this, "Cifrando…",
+                        p -> { vaultResult = Vault.add(this, files, "", p); },
+                        err -> {
+                            Vault.Added r = vaultResult;
+                            if (!Vault.anyOpen()) Vault.lock();
+                            String msg = r == null ? "No se pudo cifrar" : r.ok + " cifrados" + (r.failed > 0 ? " · " + r.failed + " fallaron" : "")
+                                    + (r.notDeleted > 0 ? " · " + r.notDeleted + " originales no se pudieron borrar" : "");
+                            Util.toast(this, err instanceof Archives.Cancelled ? "Cancelado. " + msg : msg);
+                            clearSelection();
+                            Library.stale = true;
+                            reload();
+                        })));
     }
+
+    private Vault.Added vaultResult;
 
     /** The media scanner hands back the content address other apps are allowed to read. */
     private void share() {

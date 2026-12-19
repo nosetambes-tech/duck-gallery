@@ -26,6 +26,7 @@ public class ViewerActivity extends Activity {
     private VideoView video;
     private LinearLayout bar;
     private List<File> order;
+    private boolean counted;
     private boolean vault, child, seeking, wasPlaying;
     private MediaController controls;
     private View touch;
@@ -53,8 +54,13 @@ public class ViewerActivity extends Activity {
         super.onCreate(state);
         file = new File(state != null ? state.getString("path") : getIntent().getStringExtra("path"));
         vault = Vault.inVault(file);
-        // Videos play on a separate surface that freezes or goes black on some phones when the window is secure.
-        if (vault && !Util.isVideo(file)) getWindow().setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE);
+        if (vault && !Vault.isUnlocked()) { finish(); return; }
+        if (vault) {
+            Vault.opened();
+            counted = true;
+            // No screenshots, and a blank card in the recent apps list.
+            if (Vault.secure(this)) getWindow().setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE);
+        }
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setFitsSystemWindows(true);
@@ -175,6 +181,7 @@ public class ViewerActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        if (counted) Vault.closed();
         closeFrames();
         framePool.shutdown();
         loader.shutdownNow();
@@ -184,15 +191,18 @@ public class ViewerActivity extends Activity {
     private void buttons() {
         bar.removeAllViews();
         if (vault) {
-            add("Sacar", R.drawable.ic_restore, () -> {
-                Vault.restore(this, Collections.singletonList(file));
-                Util.toast(this, "Devuelto a su álbum");
-                finish();
+            add("Sacar", R.drawable.ic_restore, () -> VaultAuth.confirm(this, "Confirma para sacar el archivo", () -> export(true)));
+            add("Exportar", R.drawable.ic_copy, () -> VaultAuth.confirm(this, "Confirma para exportar una copia", () -> export(false)));
+            add("Eliminar", R.drawable.ic_trash, () -> {
+                if (Vault.useTrash(this)) Util.confirm(this, "¿Enviar a la papelera de la bóveda?", () -> {
+                    Vault.toTrash(Collections.singletonList(file));
+                    finish();
+                });
+                else Util.confirm(this, "¿Eliminar para siempre? No se puede recuperar.", () -> {
+                    Vault.destroy(Collections.singletonList(file));
+                    finish();
+                });
             });
-            add("Eliminar", R.drawable.ic_trash, () -> Util.confirm(this, "¿Eliminar para siempre?", () -> {
-                Vault.destroy(Collections.singletonList(file));
-                finish();
-            }));
             return;
         }
         if (Store.inTrash(file)) {
@@ -229,6 +239,19 @@ public class ViewerActivity extends Activity {
             }));
             if (!Util.isVideo(file)) m.add("Poner clave", R.drawable.ic_lock, this::lockPhoto);
             m.show();
+        });
+    }
+
+    private void export(boolean remove) {
+        final File target = file;
+        final Vault.Added[] res = new Vault.Added[1];
+        Work.run(this, "Desencriptando…", p -> res[0] = Vault.export(this, Collections.singletonList(target), remove, p), err -> {
+            Vault.Added r = res[0];
+            if (r != null && r.ok > 0) {
+                Library.stale = true;
+                Util.toast(this, remove ? "Devuelto a su álbum" : "Copia exportada a su álbum");
+                if (remove) finish();
+            } else Util.toast(this, "No se pudo exportar" + (r != null && r.error != null ? ": " + r.error : ""));
         });
     }
 
@@ -294,8 +317,8 @@ public class ViewerActivity extends Activity {
         closeFrames();
         try {
             frames = new android.media.MediaMetadataRetriever();
-            frames.setDataSource(file.getPath());
-        } catch (RuntimeException e) {
+            if (vault) frames.setDataSource(Vault.reader(file)); else frames.setDataSource(file.getPath());
+        } catch (RuntimeException | IOException e) {
             frames = null;
         }
     }
@@ -341,14 +364,10 @@ public class ViewerActivity extends Activity {
         closeFrames();
         touch.setVisibility(isVideo ? View.VISIBLE : View.GONE);
         if (controls != null && !isVideo) controls.hide();
-        if (vault) {
-            if (isVideo) getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
-            else getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
-        }
         video.stopPlayback();
         video.setVisibility(isVideo ? View.VISIBLE : View.GONE);
         image.setVisibility(isVideo ? View.GONE : View.VISIBLE);
-        if (isVideo) video.setVideoPath(file.getPath());
+        if (isVideo) { if (vault) video.setVideoURI(VaultProvider.uri(file)); else video.setVideoPath(file.getPath()); }
         else {
             prefetch();
             if (!animate()) loadImage();
@@ -390,7 +409,7 @@ public class ViewerActivity extends Activity {
     }
 
     private boolean animate() {
-        if (!Util.isGif(file) || Build.VERSION.SDK_INT < 28) return false;
+        if (vault || !Util.isGif(file) || Build.VERSION.SDK_INT < 28) return false;
         try {
             Drawable d = ImageDecoder.decodeDrawable(ImageDecoder.createSource(file));
             image.setImageDrawable(d);
