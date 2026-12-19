@@ -1801,6 +1801,146 @@ public class MainActivity extends Activity {
         return f;
     }
 
+
+    private boolean drawerEdit;
+
+    private List<String> prefList(String key) {
+        List<String> l = new ArrayList<>();
+        for (String s : getPreferences(MODE_PRIVATE).getString(key, "").split(",")) if (!s.isEmpty()) l.add(s);
+        return l;
+    }
+
+    private void savePrefList(String key, List<String> l) {
+        getPreferences(MODE_PRIVATE).edit().putString(key, android.text.TextUtils.join(",", l)).apply();
+    }
+
+    private void reopenDrawer() { closeDrawer(); openDrawer(); }
+
+    /** Moves an entry up or down inside its group (the order is saved). */
+    private void drawerMove(List<Object[]> items, String id, int by) {
+        List<String> order = new ArrayList<>();
+        for (Object[] e : drawerSorted(items)) order.add((String) e[0]);
+        int i = order.indexOf(id);
+        int group = 0;
+        for (Object[] e : items) if (e[0].equals(id)) group = (Integer) e[4];
+        int j = i + by;
+        while (j >= 0 && j < order.size() && groupOf(items, order.get(j)) != group) j += by;
+        if (i < 0 || j < 0 || j >= order.size()) return;
+        order.add(j, order.remove(i));
+        savePrefList("drawerOrder", order);
+        reopenDrawer();
+    }
+
+    private int groupOf(List<Object[]> items, String id) {
+        for (Object[] e : items) if (e[0].equals(id)) return (Integer) e[4];
+        return 0;
+    }
+
+    private void drawerDrop(List<Object[]> items, String from, String to) {
+        if (from.equals(to) || groupOf(items, from) != groupOf(items, to)) return;
+        List<String> order = new ArrayList<>();
+        for (Object[] e : drawerSorted(items)) order.add((String) e[0]);
+        order.remove(from);
+        order.add(order.indexOf(to), from);
+        savePrefList("drawerOrder", order);
+        reopenDrawer();
+    }
+
+    private List<Object[]> drawerSorted(List<Object[]> items) {
+        List<String> order = prefList("drawerOrder");
+        List<Object[]> sorted = new ArrayList<>(items);
+        sorted.sort((x, y) -> {
+            int i = order.indexOf((String) x[0]), j = order.indexOf((String) y[0]);
+            return Integer.compare(i < 0 ? 1000 : i, j < 0 ? 1000 : j);
+        });
+        return sorted;
+    }
+
+    private void drawerBuild(LinearLayout p, List<Object[]> items) {
+        List<String> hidden = prefList("drawerHidden");
+        String[] titles = {null, "Personalizar", "Herramientas"};
+        if (drawerEdit) {
+            TextView hint = text("Mantén presionada una opción y arrástrala para cambiar el orden. Usa ▲ ▼ y el ojo para moverla u ocultarla.", 12, Gravity.START);
+            hint.setTextColor(0xFF999999);
+            hint.setPadding(dp(24), dp(4), dp(24), dp(4));
+            p.addView(hint);
+        }
+        List<Object[]> sorted = drawerSorted(items);
+        for (int g = 0; g < 3; g++) {
+            if (titles[g] != null) p.addView(drawerSection(titles[g]));
+            for (Object[] e : sorted) {
+                if ((Integer) e[4] != g) continue;
+                String id = (String) e[0];
+                boolean off = hidden.contains(id);
+                if (off && !drawerEdit) continue;
+                View row = drawerEntryEx((Integer) e[1], (String) e[2], (Boolean) e[3], off, id, items, (Runnable) e[5]);
+                p.addView(row);
+            }
+        }
+        p.addView(drawerSection(""));
+        if (!drawerEdit) {
+            p.addView(drawerEntry(R.drawable.ic_edit, "Editar menú", false, () -> { drawerEdit = true; openDrawer(); }));
+        } else {
+            LinearLayout line = new LinearLayout(this);
+            line.setGravity(Gravity.CENTER);
+            line.setPadding(dp(16), dp(8), dp(16), 0);
+            TextView reset = Ui.pill(this, "Restablecer", () -> {
+                getPreferences(MODE_PRIVATE).edit().remove("drawerOrder").remove("drawerHidden").apply();
+                reopenDrawer();
+            });
+            TextView done = Ui.pill(this, "Listo", () -> { drawerEdit = false; reopenDrawer(); });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+            lp.setMargins(dp(6), 0, dp(6), 0);
+            line.addView(reset, lp);
+            line.addView(done, lp);
+            p.addView(line);
+        }
+    }
+
+    private View drawerEntryEx(int icon, String name, boolean on, boolean off, String id, List<Object[]> items, Runnable run) {
+        LinearLayout l = new LinearLayout(this);
+        l.setGravity(Gravity.CENTER_VERTICAL);
+        l.setPadding(dp(24), 0, dp(8), 0);
+        if (on) l.setBackground(round(Look.active(), 28));
+        ImageView i = new ImageView(this);
+        i.setImageResource(icon);
+        i.setColorFilter(Look.text());
+        l.addView(i, dp(22), dp(22));
+        TextView t = text(name, 16, Gravity.START);
+        t.setPadding(dp(20), 0, 0, 0);
+        l.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
+        FrameLayout f = new FrameLayout(this);
+        f.setPadding(dp(8), dp(1), dp(8), dp(1));
+        f.addView(l, -1, dp(50));
+        f.setAlpha(off ? 0.4f : 1f);
+        if (drawerEdit) {
+            TextView up = text("▲", 16, Gravity.CENTER), down = text("▼", 16, Gravity.CENTER);
+            up.setOnClickListener(v -> drawerMove(items, id, -1));
+            down.setOnClickListener(v -> drawerMove(items, id, 1));
+            l.addView(up, dp(40), dp(40));
+            l.addView(down, dp(40), dp(40));
+            l.addView(icon(off ? R.drawable.ic_dot : R.drawable.ic_check, () -> {
+                List<String> h = prefList("drawerHidden");
+                if (off) h.remove(id); else h.add(id);
+                savePrefList("drawerHidden", h);
+                reopenDrawer();
+            }), dp(40), dp(40));
+        } else {
+            l.setOnClickListener(v -> { closeDrawer(); run.run(); });
+        }
+        l.setOnLongClickListener(v -> {
+            if (!drawerEdit) { drawerEdit = true; reopenDrawer(); return true; }
+            v.startDragAndDrop(android.content.ClipData.newPlainText("e", id), new View.DragShadowBuilder(f), id, 0);
+            return true;
+        });
+        f.setOnDragListener((v, e) -> {
+            if (!(e.getLocalState() instanceof String)) return false;
+            if (e.getAction() == DragEvent.ACTION_DROP) drawerDrop(items, (String) e.getLocalState(), id);
+            return true;
+        });
+        return f;
+    }
+
     private void openDrawer() {
         if (drawer != null) return;
         FrameLayout overlay = new FrameLayout(this);
@@ -1842,22 +1982,21 @@ public class MainActivity extends Activity {
         il.setMargins(dp(16), dp(4), dp(16), dp(8));
         p.addView(info, il);
 
-        p.addView(drawerEntry(R.drawable.ic_photos, "Fotos", tab == PHOTOS, () -> showTab(PHOTOS)));
-        p.addView(drawerEntry(R.drawable.ic_folder, "Álbumes", tab == ALBUMS, () -> showTab(ALBUMS)));
-        p.addView(drawerEntry(R.drawable.ic_camera, "Cámara", false, this::openCamera));
-        p.addView(drawerSection("Personalizar"));
-        p.addView(drawerEntry(R.drawable.ic_sort, "Cambiar diseño", false, this::changeDesign));
-        p.addView(drawerEntry(R.drawable.ic_palette, "Color del diseño", false, () -> {
+        List<Object[]> items = new ArrayList<>();
+        items.add(new Object[]{"e0", R.drawable.ic_photos, "Fotos", tab == PHOTOS, 0, (Runnable) () -> showTab(PHOTOS)});
+        items.add(new Object[]{"e1", R.drawable.ic_folder, "Álbumes", tab == ALBUMS, 0, (Runnable) () -> showTab(ALBUMS)});
+        items.add(new Object[]{"e2", R.drawable.ic_camera, "Cámara", false, 0, (Runnable) this::openCamera});
+        items.add(new Object[]{"e3", R.drawable.ic_sort, "Cambiar diseño", false, 1, (Runnable) this::changeDesign});
+        items.add(new Object[]{"e4", R.drawable.ic_palette, "Color del diseño", false, 1, (Runnable) () -> {
             Ui.Menu m = new Ui.Menu(this).title("Color del diseño");
             for (int i = 0; i < Look.ACCENTS.length; i++) {
                 final int k = i;
                 m.add(Look.ACCENT_NAMES[i], R.drawable.ic_dot, Look.ACCENTS[i], Look.accent(this) == i, () -> { Look.setAccent(this, k); recreate(); });
             }
             m.show();
-        }));
-        p.addView(drawerEntry(Look.light ? R.drawable.ic_night : R.drawable.ic_dot, Look.light ? "Fondo oscuro" : "Fondo claro", false,
-                () -> { Look.setLight(this, !Look.light); recreate(); }));
-        p.addView(drawerEntry(R.drawable.ic_letters, "Color de letras", false, () -> {
+        }});
+        items.add(new Object[]{"e5", Look.light ? R.drawable.ic_night : R.drawable.ic_dot, Look.light ? "Fondo oscuro" : "Fondo claro", false, 1, (Runnable) () -> { Look.setLight(this, !Look.light); recreate(); }});
+        items.add(new Object[]{"e6", R.drawable.ic_letters, "Color de letras", false, 1, (Runnable) () -> {
             int[] shown = {Look.light ? 0xFF000000 : 0xFFFFFFFF, 0xFF4A9BFF, 0xFFB57BFF};
             Ui.Menu m = new Ui.Menu(this).title("Color de letras");
             for (int i = 0; i < Look.INKS.length; i++) {
@@ -1865,20 +2004,20 @@ public class MainActivity extends Activity {
                 m.add(Look.inkName(i), R.drawable.ic_dot, shown[i], Look.ink() == i, () -> { Look.setInk(this, k); recreate(); });
             }
             m.show();
-        }));
-        p.addView(drawerEntry(R.drawable.ic_info, "Fijar esta pestaña como inicio", false, () -> {
+        }});
+        items.add(new Object[]{"e7", R.drawable.ic_info, "Fijar esta pestaña como inicio", false, 1, (Runnable) () -> {
             setPref("startTab", tab);
             Util.toast(this, "Ahora la app abrirá en " + (tab == PHOTOS ? "Fotos" : "Álbumes"));
-        }));
-        p.addView(drawerSection("Herramientas"));
-        p.addView(drawerEntry(R.drawable.ic_play, "Presentación", false, this::slideshow));
-        p.addView(drawerEntry(R.drawable.ic_usage, "Estadísticas", false, this::stats));
-        p.addView(drawerEntry(R.drawable.ic_copy, "Detector de fotos", false, this::findChooser));
-        p.addView(drawerEntry(R.drawable.ic_swipe, "Limpiar", false, this::chooseCleanAlbum));
-        p.addView(drawerEntry(R.drawable.ic_add, "Crear álbum", false, this::newAlbum));
-        p.addView(drawerEntry(R.drawable.ic_lock, "Crear una caja fuerte", false, this::createVault));
-        p.addView(drawerEntry(R.drawable.ic_restore, "Actualizar galería", false, this::refreshAll));
-        p.addView(drawerEntry(R.drawable.ic_settings, "Ajustes", false, () -> open(SETTINGS)));
+        }});
+        items.add(new Object[]{"e8", R.drawable.ic_play, "Presentación", false, 2, (Runnable) this::slideshow});
+        items.add(new Object[]{"e9", R.drawable.ic_usage, "Estadísticas", false, 2, (Runnable) this::stats});
+        items.add(new Object[]{"e10", R.drawable.ic_copy, "Detector de fotos", false, 2, (Runnable) this::findChooser});
+        items.add(new Object[]{"e11", R.drawable.ic_swipe, "Limpiar", false, 2, (Runnable) this::chooseCleanAlbum});
+        items.add(new Object[]{"e12", R.drawable.ic_add, "Crear álbum", false, 2, (Runnable) this::newAlbum});
+        items.add(new Object[]{"e13", R.drawable.ic_lock, "Crear una caja fuerte", false, 2, (Runnable) this::createVault});
+        items.add(new Object[]{"e14", R.drawable.ic_restore, "Actualizar galería", false, 2, (Runnable) this::refreshAll});
+        items.add(new Object[]{"e15", R.drawable.ic_settings, "Ajustes", false, 2, (Runnable) () -> open(SETTINGS)});
+        drawerBuild(p, items);
         sv.addView(p, -1, -2);
         overlay.addView(sv, new FrameLayout.LayoutParams(dp(300), -1, Gravity.START));
         drawer = overlay;
@@ -2012,7 +2151,7 @@ public class MainActivity extends Activity {
         actions.setGravity(Gravity.CENTER_VERTICAL);
         actions.setPadding(dp(8), 0, dp(8), 0);
         if (screen != NONE) actions.addView(icon(R.drawable.ic_back, this::back), dp(52), dp(52));
-        else if (allowed()) actions.addView(icon(R.drawable.ic_menu, this::openDrawer), dp(52), dp(52));
+        else if (allowed()) actions.addView(icon(R.drawable.ic_menu, () -> { drawerEdit = false; openDrawer(); }), dp(52), dp(52));
         actions.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
         if (allowed()) {
             if (screen == NONE) actions.addView(icon(R.drawable.ic_restore, this::refreshAll), dp(52), dp(52));
