@@ -83,8 +83,12 @@ final class Ui {
         private final Activity a;
         private final List<Object[]> rows = new ArrayList<>();
         private String title;
+        private java.util.function.Supplier<android.app.Dialog> over;
 
         Menu(Activity a) { this.a = a; }
+
+        /** Show above a dialog (a pop-up of the activity would hide behind it). */
+        Menu in(java.util.function.Supplier<android.app.Dialog> dialog) { over = dialog; return this; }
 
         /** A title turns it into a centered card instead of a menu under the top-right corner. */
         Menu title(String t) { title = t; return this; }
@@ -171,7 +175,8 @@ final class Ui {
             sv.setScaleX(0.85f);
             sv.setScaleY(0.85f);
             sv.setAlpha(0f);
-            View decor = a.getWindow().getDecorView();
+            android.app.Dialog top = over == null ? null : over.get();
+            View decor = top != null && top.getWindow() != null ? top.getWindow().getDecorView() : a.getWindow().getDecorView();
             if (center) p.showAtLocation(decor, Gravity.CENTER, 0, 0);
             else p.showAtLocation(decor, Gravity.TOP | Gravity.END, dp(a, 10), dp(a, 84));
             sv.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(140).start();

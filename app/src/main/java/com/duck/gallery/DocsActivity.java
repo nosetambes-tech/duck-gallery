@@ -181,6 +181,9 @@ public class DocsActivity extends Activity {
         }
         page.addView(hs, -1, -2);
 
+        homeMsg = Ui.text(this, "", 15, GREY, Gravity.CENTER);
+        homeMsg.setPadding(dp(40), dp(40), dp(40), 0);
+        page.addView(homeMsg, -1, -2);
         ListView list = new ListView(this);
         list.setDivider(null);
         list.setSelector(android.R.color.transparent);
@@ -195,9 +198,6 @@ public class DocsActivity extends Activity {
         list.setAdapter(homeAdapter);
         list.setOnItemClickListener((p, v, i, id) -> openFile(homeShown.get(i)));
         page.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
-        homeMsg = Ui.text(this, "", 15, GREY, Gravity.CENTER);
-        homeMsg.setPadding(dp(40), dp(120), dp(40), 0);
-        root.addView(homeMsg, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
 
         if (scanned) { refilter(); return; }
         homeMsg.setText("Buscando documentos…");
@@ -205,7 +205,7 @@ public class DocsActivity extends Activity {
             List<File> scan = new ArrayList<>();
             walk(Util.ROOT, scan, 0);
             Collections.sort(scan, (x, y) -> Long.compare(y.lastModified(), x.lastModified()));
-            ui.post(() -> { everything.clear(); everything.addAll(scan); scanned = true; if (homeMsg != null && root.indexOfChild(homeMsg) >= 0) refilter(); });
+            ui.post(() -> { everything.clear(); everything.addAll(scan); scanned = true; if (homeMsg != null) refilter(); });
         }).start();
     }
 

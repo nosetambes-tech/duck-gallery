@@ -290,7 +290,7 @@ public class MainActivity extends Activity {
     }
 
     private int columns() { return pref("columns", 4); }
-    private int albumColumns() { return pref("albumLayout", 0) == 1 ? 2 : pref("albumColumns", 3); }
+    private int albumColumns() { return albumLayoutMode == 1 ? 2 : pref("albumColumns", 3); }
 
     private boolean matches(File f) {
         if (filter == IMAGES) return !Util.isVideo(f) && !Util.isGif(f);
@@ -299,7 +299,11 @@ public class MainActivity extends Activity {
         return true;
     }
 
+    private int layoutMode, albumLayoutMode;
+
     private void build() {
+        layoutMode = pref("layout", 0);
+        albumLayoutMode = pref("albumLayout", 0);
         rows.clear();
         covers.clear();
         rows.add(header());
@@ -403,8 +407,11 @@ public class MainActivity extends Activity {
     }
 
     /** Orders photos the way the person chose in "Cambiar diseño". */
-    private void orderFiles(List<File> files) {
+    private void orderFiles(List<File> files) { orderFiles(files, false); }
+
+    private void orderFiles(List<File> files, boolean newestFirst) {
         int by = pref("photoSort", 0);
+        if (by == 0 && newestFirst) { if (pref("photoDir", 0) == 1) Collections.reverse(files); return; } // the library is already newest first
         Comparator<File> c;
         switch (by) {
             case 1: c = (x, y) -> x.getName().compareToIgnoreCase(y.getName()); break;
@@ -480,23 +487,32 @@ public class MainActivity extends Activity {
             rows.add(label(loaded ? "No hay archivos" : "Cargando…"));
             return;
         }
-        orderFiles(all);
+        orderFiles(all, true);
         int sections = pref("sections", 0);
         if (pref("photoSort", 0) != 0 || sections == 2) {
             addFiles(all);
             return;
         }
-        Locale es = new Locale("es", "CO");
-        SimpleDateFormat fmt = new SimpleDateFormat(sections == 1 ? "d 'de' MMMM yyyy" : "MMMM yyyy", es);
-        String last = null;
+        SimpleDateFormat fmt = new SimpleDateFormat(sections == 1 ? "d 'de' MMMM yyyy" : "MMMM yyyy", new Locale("es", "CO"));
+        Calendar cal = Calendar.getInstance();
+        long from = 0, to = 0; // the day or month being filled
         List<File> group = new ArrayList<>();
         Row title = null;
         for (File f : all) {
-            String key = fmt.format(new Date(dateOf(f)));
-            if (!key.equals(last)) {
+            long when = dateOf(f);
+            if (title == null || when < from || when >= to) {
                 addFiles(group);
                 group.clear();
-                last = key;
+                cal.setTimeInMillis(when);
+                if (sections == 0) cal.set(Calendar.DAY_OF_MONTH, 1);
+                cal.set(Calendar.HOUR_OF_DAY, 0);
+                cal.set(Calendar.MINUTE, 0);
+                cal.set(Calendar.SECOND, 0);
+                cal.set(Calendar.MILLISECOND, 0);
+                from = cal.getTimeInMillis();
+                String key = fmt.format(cal.getTime());
+                cal.add(sections == 0 ? Calendar.MONTH : Calendar.DAY_OF_MONTH, 1);
+                to = cal.getTimeInMillis();
                 title = label(key.substring(0, 1).toUpperCase() + key.substring(1));
                 title.group = new ArrayList<>();
                 rows.add(title);
@@ -802,8 +818,10 @@ public class MainActivity extends Activity {
         if (screen == NONE) {
             names.add(0, "Cambiar diseño");
             runs.add(0, this::changeDesign);
-            names.add("Foto aleatoria");
-            runs.add(this::randomPhoto);
+            if (dir != null) {
+                names.add("Foto aleatoria");
+                runs.add(this::randomPhoto);
+            }
             names.add("Presentación");
             runs.add(this::slideshow);
             if (dir == null) {
@@ -1141,8 +1159,9 @@ public class MainActivity extends Activity {
         title.setTypeface(Typeface.DEFAULT_BOLD);
         title.setPadding(0, 0, 0, dp(18));
         box.addView(title);
+        final Dialog[] dlg = new Dialog[1];
         View r1 = designRow(R.drawable.ic_albums, "Disposición", () -> layouts[st[0]], () -> {
-            Ui.Menu mm = new Ui.Menu(this).title("Disposición");
+            Ui.Menu mm = new Ui.Menu(this).in(() -> dlg[0]).title("Disposición");
             for (int i = 0; i < layouts.length; i++) {
                 final int k = i;
                 mm.add(layouts[i], i == 2 ? R.drawable.ic_menu : i == 1 ? R.drawable.ic_albums : R.drawable.ic_photos, st[0] == i, () -> { st[0] = k; refreshAll[0].run(); });
@@ -1150,7 +1169,7 @@ public class MainActivity extends Activity {
             mm.show();
         });
         View r2 = designRow(R.drawable.ic_sort, "Ordenar", () -> sorts[st[1]], () -> {
-            Ui.Menu mm = new Ui.Menu(this).title("Ordenar");
+            Ui.Menu mm = new Ui.Menu(this).in(() -> dlg[0]).title("Ordenar");
             for (int i = 0; i < sorts.length; i++) {
                 final int k = i;
                 mm.add(sorts[i], albums ? R.drawable.ic_sort : i == 4 ? R.drawable.ic_shuffle : R.drawable.ic_sort, st[1] == i, () -> { st[1] = k; st[2] = 0; refreshAll[0].run(); });
@@ -1159,13 +1178,13 @@ public class MainActivity extends Activity {
         });
         View r3 = designRow(R.drawable.ic_restore, "Dirección", () -> dirs.get()[Math.min(1, st[2])], () -> {
             String[] d = dirs.get();
-            new Ui.Menu(this).title("Dirección")
+            new Ui.Menu(this).in(() -> dlg[0]).title("Dirección")
                     .add(d[0], R.drawable.ic_sort, st[2] == 0, () -> { st[2] = 0; refreshAll[0].run(); })
                     .add(d[1], R.drawable.ic_sort, st[2] == 1, () -> { st[2] = 1; refreshAll[0].run(); })
                     .show();
         });
         View r4 = albums ? null : designRow(R.drawable.ic_recent, "Secciones", () -> secs[st[3]], () -> {
-            Ui.Menu mm = new Ui.Menu(this).title("Secciones");
+            Ui.Menu mm = new Ui.Menu(this).in(() -> dlg[0]).title("Secciones");
             for (int i = 0; i < secs.length; i++) {
                 final int k = i;
                 mm.add(secs[i], R.drawable.ic_recent, st[3] == i, () -> { st[3] = k; refreshAll[0].run(); });
@@ -1187,6 +1206,7 @@ public class MainActivity extends Activity {
         refreshAll[0].run();
 
         Dialog d = new Dialog(this);
+        dlg[0] = d;
         d.requestWindowFeature(Window.FEATURE_NO_TITLE);
         LinearLayout buttons = new LinearLayout(this);
         buttons.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
@@ -1335,7 +1355,8 @@ public class MainActivity extends Activity {
         kind.setBackground(round(Look.card(), 16));
         kind.setGravity(Gravity.CENTER_VERTICAL);
         kind.setPadding(dp(16), 0, dp(16), 0);
-        kind.setOnClickListener(v -> new Ui.Menu(this).title("Tipo de bloqueo")
+        final Dialog[] vdlg = new Dialog[1];
+        kind.setOnClickListener(v -> new Ui.Menu(this).in(() -> vdlg[0]).title("Tipo de bloqueo")
                 .add("Palabras", R.drawable.ic_letters, method[0] == Vault.WORDS, () -> { method[0] = Vault.WORDS; kind.setText("Tipo de bloqueo: Palabras  ▾"); })
                 .add("Números", R.drawable.ic_hash, method[0] == Vault.NUMBERS, () -> { method[0] = Vault.NUMBERS; kind.setText("Tipo de bloqueo: Números  ▾"); })
                 .add("Patrón", R.drawable.ic_dialpad, method[0] == Vault.PATTERN, () -> { method[0] = Vault.PATTERN; kind.setText("Tipo de bloqueo: Patrón  ▾"); })
@@ -1354,7 +1375,7 @@ public class MainActivity extends Activity {
             l.addView((Switch) o[1]);
             box.addView(l, -1, dp(52));
         }
-        new Dlg(this).setTitle("Nueva caja fuerte").setIcon(R.drawable.ic_lock).setView(box)
+        vdlg[0] = new Dlg(this).setTitle("Nueva caja fuerte").setIcon(R.drawable.ic_lock).setView(box)
                 .setNegativeButton("Cancelar", null)
                 .setPositiveButton("Crear", (d, w) -> {
                     String n = name.getText().toString().trim();
@@ -2022,7 +2043,7 @@ public class MainActivity extends Activity {
                 line.setTag(cells);
             }
             int columns = r.cards ? albumColumns() : columns();
-            int gap = dp(r.cards ? 11 : (pref("layout", 0) == 1 ? 5 : 1));
+            int gap = dp(r.cards ? 11 : (layoutMode == 1 ? 5 : 1));
             int side = r.cards ? dp(14) - gap / 2 : 0;
             int size = (parent.getWidth() - 2 * side) / columns - gap;
             line.setPadding(side, 0, side, 0);
