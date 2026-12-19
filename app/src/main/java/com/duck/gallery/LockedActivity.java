@@ -1,6 +1,7 @@
 package com.duck.gallery;
 
 import android.app.Activity;
+import android.app.Dialog;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
@@ -91,7 +92,16 @@ public class LockedActivity extends Activity {
         root.addView(empty, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
         setContentView(root);
         reload();
+        String p = getIntent().getStringExtra("path");
+        if (p != null) {
+            single = new File(p);
+            page.setVisibility(View.GONE);
+            empty.setVisibility(View.GONE);
+            if (single.isFile()) unlock(single, false); else finish();
+        }
     }
+
+    private File single;
 
     private void reload() {
         files.clear();
@@ -101,17 +111,36 @@ public class LockedActivity extends Activity {
     }
 
     private void unlock(File f, boolean wrong) {
-        Work.password(this, wrong ? "Contraseña incorrecta" : "Contraseña de la foto", wrong, pw -> {
-            Util.toast(this, "Abriendo…");
-            new Thread(() -> {
-                try {
-                    PhotoLock.Opened o = PhotoLock.open(f, pw);
-                    runOnUiThread(() -> show(f, o, pw));
-                } catch (Exception e) {
-                    runOnUiThread(() -> unlock(f, true));
-                }
-            }).start();
+        if (PhotoLock.legacy(f)) {
+            Work.password(this, wrong ? "Contraseña incorrecta" : "Contraseña de la foto", wrong, pw -> tryOpen(f, pw));
+            return;
+        }
+        final int method = PhotoLock.method(f);
+        final Dialog[] box = new Dialog[1];
+        View input = SecretInput.create(this, method, code -> {
+            if (box[0] != null) box[0].dismiss();
+            tryOpen(f, code.toCharArray());
         });
+        FrameLayout holder = new FrameLayout(this);
+        holder.addView(input, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER));
+        box[0] = new Dlg(this).setTitle(wrong ? "Clave incorrecta" : "Foto protegida")
+                .setMessage(wrong ? "Inténtalo otra vez (" + SecretInput.methodName(method).toLowerCase(new Locale("es")) + ")"
+                        : "Escribe tu clave de " + SecretInput.methodName(method).toLowerCase(new Locale("es")))
+                .setIcon(R.drawable.ic_lock).setView(holder).setCancelable(false)
+                .setNegativeButton("Cancelar", (d, w) -> { if (single != null) finish(); })
+                .show();
+    }
+
+    private void tryOpen(File f, char[] pw) {
+        Util.toast(this, "Abriendo…");
+        new Thread(() -> {
+            try {
+                PhotoLock.Opened o = PhotoLock.open(f, pw);
+                runOnUiThread(() -> show(f, o, pw));
+            } catch (Exception e) {
+                runOnUiThread(() -> unlock(f, true));
+            }
+        }).start();
     }
 
     private void show(File f, PhotoLock.Opened o, char[] pw) {
@@ -137,15 +166,19 @@ public class LockedActivity extends Activity {
             try {
                 PhotoLock.unlock(this, f, pw);
                 Library.stale = true;
-                Util.toast(this, "Foto devuelta a su álbum");
+                Util.toast(this, "Clave quitada");
                 closeViewer();
                 reload();
+                if (single != null) finish();
             } catch (Exception e) { Util.toast(this, "No se pudo devolver la foto"); }
         })), new LinearLayout.LayoutParams(dp(110), dp(58)));
         bar.addView(action(R.drawable.ic_trash, "Eliminar", () -> Util.confirm(this, "¿Eliminar para siempre esta foto protegida? No se puede recuperar.", () -> {
             f.delete();
+            PhotoLock.forget(f);
+            Library.stale = true;
             closeViewer();
             reload();
+            if (single != null) finish();
         })), new LinearLayout.LayoutParams(dp(110), dp(58)));
         FrameLayout.LayoutParams bl = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
         bl.bottomMargin = dp(20);
@@ -176,7 +209,7 @@ public class LockedActivity extends Activity {
     }
 
     private void back() {
-        if (viewer != null) closeViewer(); else finish();
+        if (viewer != null) { closeViewer(); if (single != null) finish(); } else finish();
     }
 
     @Override public void onBackPressed() { back(); }

@@ -46,6 +46,9 @@ final class Library {
             items = new ArrayList<>();
             walk(Util.ROOT, 0, items);
         }
+        Set<File> have = new HashSet<>();
+        for (Item it : items) if (PhotoLock.is(it.file)) have.add(it.file);
+        for (File f : PhotoLock.registered()) if (have.add(f)) items.add(new Item(f, f.lastModified()));
         items.sort(NEWEST);
         Library l = of(items);
         at = System.currentTimeMillis();

@@ -55,7 +55,8 @@ public class SwipeCleanActivity extends Activity {
         String p = getIntent().getStringExtra("dir");
         dir = p == null ? null : new File(p);
         if (dir == null || !dir.isDirectory()) { finish(); return; }
-        files = Util.media(dir);
+        files = new java.util.ArrayList<>();
+        for (java.io.File x : Util.media(dir)) if (!PhotoLock.is(x)) files.add(x);
         if (files.isEmpty()) { Util.toast(this, "Este álbum no tiene fotos ni videos"); finish(); return; }
         state = new int[files.size()];
 

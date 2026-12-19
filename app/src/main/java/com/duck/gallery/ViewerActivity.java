@@ -1,6 +1,7 @@
 package com.duck.gallery;
 
 import android.app.Activity;
+import android.app.Dialog;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.Color;
@@ -228,23 +229,46 @@ public class ViewerActivity extends Activity {
     }
 
     private void lockPhoto() {
-        Work.password(this, "Elige una contraseña para esta foto", false, first -> {
-            if (first.length < 4) { Util.toast(this, "Usa al menos 4 caracteres"); return; }
-            Work.password(this, "Repite la contraseña", false, again -> {
-                if (!java.util.Arrays.equals(first, again)) { Util.toast(this, "Las contraseñas no coinciden"); return; }
-                Util.toast(this, "Protegiendo…");
-                final File target = file;
-                new Thread(() -> {
-                    try {
-                        PhotoLock.lock(this, target, first);
-                        Library.stale = true;
-                        runOnUiThread(() -> { Util.toast(this, "Foto protegida. La encuentras en Menú → Protegidas"); finish(); });
-                    } catch (Exception e) {
-                        runOnUiThread(() -> Util.toast(this, "No se pudo proteger: " + (e.getMessage() == null ? "error" : e.getMessage())));
-                    }
-                }).start();
-            });
+        new Dlg(this).setTitle("Poner clave a la foto")
+                .setMessage("La foto se queda en su álbum, borrosa y con candado. Elige cómo será la clave.")
+                .setIcon(R.drawable.ic_lock)
+                .setItems(new CharSequence[]{"Palabras", "Números", "Patrón"}, (d, which) -> askCode(which + 1, null))
+                .setNegativeButton("Cancelar", null).show();
+    }
+
+    private void askCode(int method, String first) {
+        final Dialog[] box = new Dialog[1];
+        View input = SecretInput.create(this, method, code -> {
+            if (box[0] != null) box[0].dismiss();
+            if (!SecretInput.longEnough(method, code)) {
+                Util.toast(this, method == Vault.PATTERN ? "Une al menos 4 puntos" : "Usa al menos 4 caracteres");
+                askCode(method, null);
+            } else if (first == null) askCode(method, code);
+            else if (!first.equals(code)) {
+                Util.toast(this, "Las claves no coinciden");
+                askCode(method, null);
+            } else doLock(method, code);
         });
+        FrameLayout holder = new FrameLayout(this);
+        holder.addView(input, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER));
+        box[0] = new Dlg(this).setTitle(first == null ? "Elige tu clave" : "Repite la clave")
+                .setMessage("Tipo: " + SecretInput.methodName(method) + ". Si la olvidas, la foto no se puede recuperar.")
+                .setIcon(R.drawable.ic_lock).setView(holder).setCancelable(false)
+                .setNegativeButton("Cancelar", null).show();
+    }
+
+    private void doLock(int method, String code) {
+        Util.toast(this, "Protegiendo…");
+        final File target = file;
+        new Thread(() -> {
+            try {
+                PhotoLock.lock(this, target, method, code.toCharArray());
+                Library.stale = true;
+                runOnUiThread(() -> { Util.toast(this, "Foto protegida"); finish(); });
+            } catch (Exception e) {
+                runOnUiThread(() -> Util.toast(this, "No se pudo proteger: " + (e.getMessage() == null ? "error" : e.getMessage())));
+            }
+        }).start();
     }
 
     private void add(String name, int icon, Runnable run) {

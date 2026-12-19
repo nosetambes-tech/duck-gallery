@@ -32,7 +32,7 @@ public class MainActivity extends Activity {
     private static final int NONE = 0, VIDEOS = 1, FAVORITES = 2, RECENT = 3, TRASH = 4,
             SETTINGS = 5, DUPLICATES = 6;
     private static final int ALL = 0, IMAGES = 1, ONLY_VIDEOS = 2, GIFS = 3;
-    private static final int NOTES = 99, ARCHIVE = 98, CLEAN = 97, LOCKED = 94;
+    private static final int NOTES = 99, ARCHIVE = 98, CLEAN = 97, LOCKED_UNUSED = 94;
 
     private static final class Row {
         String label;          // section title
@@ -41,6 +41,9 @@ public class MainActivity extends Activity {
         List<File> group;       // files under a month title
         View view;             // ready-made row
         File listFile;         // one file or album shown as a list line
+        int mosaic;            // 0 = plain row, 1 = big tile + stacks, 2 = wide tile + singles
+        boolean flip;          // big tile on the right
+        int mcols;
     }
 
     private int tab = PHOTOS, screen = NONE, filter = ALL;
@@ -274,6 +277,7 @@ public class MainActivity extends Activity {
     }
 
     private void addRows(List<File> files, int columns, boolean cards) {
+        if (!cards && layoutMode == 1) { addMosaic(files, Math.max(3, columns)); return; }
         for (int i = 0; i < files.size(); i += columns) {
             Row r = new Row();
             r.cards = cards;
@@ -281,6 +285,24 @@ public class MainActivity extends Activity {
             rows.add(r);
         }
     }
+
+    /** Mosaico: tiles of different sizes (a big one with stacks of small ones, a wide one with singles). */
+    private void addMosaic(List<File> files, int cols) {
+        int i = 0, n = 0;
+        while (i < files.size()) {
+            Row r = new Row();
+            r.mosaic = n % 2 == 0 ? 1 : 2;
+            r.flip = (n / 2) % 2 == 1;
+            r.mcols = cols;
+            int take = r.mosaic == 1 ? 1 + 2 * (cols - 2) : cols - 1;
+            r.files = new ArrayList<>(files.subList(i, Math.min(i + take, files.size())));
+            rows.add(r);
+            i += take;
+            n++;
+        }
+    }
+
+    private int thumbBoost = 1;
 
     private int pref(String key, int def) { return getPreferences(MODE_PRIVATE).getInt(key, def); }
 
@@ -622,6 +644,8 @@ public class MainActivity extends Activity {
                 Vault.has(this) ? "Protegida con " + Vault.methodName(Vault.method(this)) + " · "
                         + Vault.list().size() + " archivos" : "Protege archivos con un código",
                 () -> startActivity(new Intent(this, VaultActivity.class)))));
+        if (!PhotoLock.list().isEmpty()) rows.add(wrap(setting(R.drawable.ic_lock, 0xFF8E6CF0, "Fotos protegidas (antiguas)",
+                PhotoLock.list().size() + " fotos de la versión anterior", () -> startActivity(new Intent(this, LockedActivity.class)))));
         rows.add(wrap(setting(R.drawable.ic_heart, 0xFFEF5A6F, "Favoritos",
                 Store.favorites().size() + " elementos", () -> open(FAVORITES))));
         rows.add(wrap(setting(R.drawable.ic_trash, 0xFFF07427, "Papelera",
@@ -666,7 +690,7 @@ public class MainActivity extends Activity {
         scanner.execute(() -> {
             List<File> bad = new ArrayList<>();
             for (File f : files) {
-                if (Util.isVideo(f) || Util.isGif(f) || !f.isFile()) continue;
+                if (Util.isVideo(f) || Util.isGif(f) || PhotoLock.is(f) || !f.isFile()) continue;
                 Bitmap b = Util.load(f, 256);
                 if (b == null) continue;
                 try {
@@ -748,7 +772,7 @@ public class MainActivity extends Activity {
         List<File> files = new ArrayList<>(library.media);
         scanner.execute(() -> {
             Map<Long, List<File>> bySize = new HashMap<>();
-            for (File f : files) bySize.computeIfAbsent(f.length(), k -> new ArrayList<>()).add(f);
+            for (File f : files) if (!PhotoLock.is(f)) bySize.computeIfAbsent(f.length(), k -> new ArrayList<>()).add(f);
             List<List<File>> found = new ArrayList<>();
             for (List<File> same : bySize.values()) {
                 if (same.size() < 2) continue;
@@ -982,7 +1006,6 @@ public class MainActivity extends Activity {
                 {"Limpiar", R.drawable.ic_swipe, CLEAN},
                 {"Notas", R.drawable.ic_note, NOTES},
                 {"Música", R.drawable.ic_music, MUSIC},
-                {"Protegidas", R.drawable.ic_lock, LOCKED},
                 {"Documentos", R.drawable.ic_doc, DOCS},
                 {"Archivador", R.drawable.ic_archive, ARCHIVE},
                 {"Ajustes", R.drawable.ic_settings, SETTINGS}}));
@@ -1013,7 +1036,6 @@ public class MainActivity extends Activity {
                 int id = (Integer) e[2];
                 if (id == CLEAN) chooseCleanAlbum();
                 else if (id == NOTES) startActivity(new Intent(this, NotesActivity.class));
-                else if (id == LOCKED) startActivity(new Intent(this, LockedActivity.class));
                 else if (id == MUSIC) startActivity(new Intent(this, MusicActivity.class));
                 else if (id == DOCS) startActivity(new Intent(this, DocsActivity.class));
                 else if (id == ARCHIVE) startActivity(new Intent(this, ArchiveActivity.class));
@@ -1090,7 +1112,7 @@ public class MainActivity extends Activity {
         List<File> pool = new ArrayList<>();
         List<File> src = dir != null ? Util.media(dir) : screen == NONE ? library.media : new ArrayList<>();
         if (dir == null && screen != NONE) for (Row r : rows) if (r.files != null && !r.cards) src = r.files;
-        for (File f : src) if (f.isFile() && !Util.isVideo(f)) pool.add(f);
+        for (File f : src) if (f.isFile() && !Util.isVideo(f) && !PhotoLock.is(f)) pool.add(f);
         if (pool.isEmpty()) { Util.toast(this, "No hay fotos para elegir"); return; }
         File pick = pool.get(new Random().nextInt(pool.size()));
         ViewerActivity.sequence = pool;
@@ -1248,7 +1270,7 @@ public class MainActivity extends Activity {
     private void slideshow() {
         List<File> pool = new ArrayList<>();
         List<File> src = dir != null ? Util.media(dir) : new ArrayList<>(library.media);
-        for (File f : src) if (f.isFile() && !Util.isVideo(f)) pool.add(f);
+        for (File f : src) if (f.isFile() && !Util.isVideo(f) && !PhotoLock.is(f)) pool.add(f);
         if (pool.isEmpty()) { Util.toast(this, "No hay fotos para la presentación"); return; }
         SlideshowActivity.pool = pool;
         startActivity(new Intent(this, SlideshowActivity.class));
@@ -1559,6 +1581,7 @@ public class MainActivity extends Activity {
 
     /** The media scanner hands back the content address other apps are allowed to read. */
     private void share() {
+        for (File f : selected) if (PhotoLock.is(f)) { Util.toast(this, "Las fotos con clave no se pueden compartir. Quítales la clave primero."); return; }
         Shares.ask(this, new ArrayList<>(selected), this::shareOriginal);
     }
 
@@ -1709,9 +1732,11 @@ public class MainActivity extends Activity {
             dir = f;
             build();
             list.setSelection(0);
+        } else if (PhotoLock.is(f)) {
+            startActivity(new Intent(this, LockedActivity.class).putExtra("path", f.getPath()));
         } else {
             List<File> around = new ArrayList<>();
-            for (Row r : rows) if (r.files != null && !r.cards) around.addAll(r.files);
+            for (Row r : rows) if (r.files != null && !r.cards) for (File x : r.files) if (!PhotoLock.is(x)) around.add(x);
             ViewerActivity.sequence = around;
             startActivity(new Intent(this, ViewerActivity.class).putExtra("path", f.getPath()));
         }
@@ -1977,7 +2002,7 @@ public class MainActivity extends Activity {
             }
             c.label.setText(name(f) + "\n" + info[1]);
         } else {
-            thumbnail(c.image, f, Math.max(160, getResources().getDisplayMetrics().widthPixels / columns()));
+            thumbnail(c.image, f, thumbBoost * Math.max(160, getResources().getDisplayMetrics().widthPixels / (layoutMode == 1 ? Math.max(3, columns()) : columns())));
             boolean video = Util.isVideo(f), gif = Util.isGif(f);
             c.badge.setVisibility(video || gif ? View.VISIBLE : View.GONE);
             c.badge.setText(video ? "▶" : "GIF");
@@ -2021,7 +2046,43 @@ public class MainActivity extends Activity {
                 return line;
             }
             if (r.listFile != null) return listLine(r.listFile);
+            if (r.mosaic != 0) return mosaicLine(r, parent);
             return gridLine(r, old, parent);
+        }
+
+        private View mosaicLine(Row r, ViewGroup parent) {
+            int cols = r.mcols;
+            int gap = dp(3);
+            int u = parent.getWidth() / cols;
+            int tall = r.mosaic == 1 ? 2 : 1;
+            FrameLayout box = new FrameLayout(MainActivity.this);
+            box.setLayoutParams(new AbsListView.LayoutParams(-1, u * tall));
+            // x, y, width units, height units
+            List<int[]> spots = new ArrayList<>();
+            if (r.mosaic == 1) {
+                int bigX = r.flip ? cols - 2 : 0, rest = r.flip ? 0 : 2;
+                spots.add(new int[]{bigX, 0, 2, 2});
+                for (int j = 0; j < cols - 2; j++) {
+                    spots.add(new int[]{rest + j, 0, 1, 1});
+                    spots.add(new int[]{rest + j, 1, 1, 1});
+                }
+            } else {
+                int wideX = r.flip ? cols - 2 : 0, rest = r.flip ? 0 : 2;
+                spots.add(new int[]{wideX, 0, 2, 1});
+                for (int j = 0; j < cols - 2; j++) spots.add(new int[]{rest + j, 0, 1, 1});
+            }
+            for (int k = 0; k < r.files.size() && k < spots.size(); k++) {
+                int[] s = spots.get(k);
+                Cell c = newCell(false);
+                FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(s[2] * u - gap, s[3] * u - gap);
+                lp.leftMargin = s[0] * u + gap / 2;
+                lp.topMargin = s[1] * u + gap / 2;
+                box.addView(c.root, lp);
+                thumbBoost = s[2];
+                bind(c, r.files.get(k));
+                thumbBoost = 1;
+            }
+            return box;
         }
 
         @SuppressWarnings("unchecked")

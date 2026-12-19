@@ -72,6 +72,7 @@ public class PickActivity extends Activity {
     private void showAlbum(File dir) {
         shown.clear();
         for (File f : Util.media(dir)) {
+            if (PhotoLock.is(f)) continue;
             boolean v = Util.isVideo(f);
             if (onlyImages && v) continue;
             if (onlyVideos && !v) continue;

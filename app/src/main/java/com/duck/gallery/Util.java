@@ -48,7 +48,7 @@ final class Util {
     }
 
     private static final String[] MEDIA = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp", ".heic", ".heif",
-            ".mp4", ".mkv", ".webm", ".3gp", ".mov", ".avi"};
+            ".mp4", ".mkv", ".webm", ".3gp", ".mov", ".avi", ".lck"};
 
     static List<File> folders(File dir) {
         List<File> out = new ArrayList<>();
@@ -146,6 +146,7 @@ final class Util {
     /** Small picture for grids: at least `side` pixels, 16-bit color for JPEG (half the memory). */
     @SuppressWarnings("deprecation")
     static Bitmap thumb(File f, int side) {
+        if (PhotoLock.is(f)) return PhotoLock.cover(f, side);
         Bitmap system = Index.thumb(f, side);
         if (system != null) return system;
         if (isVideo(f)) return ThumbnailUtils.createVideoThumbnail(f.getPath(),
