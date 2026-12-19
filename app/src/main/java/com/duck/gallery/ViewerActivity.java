@@ -237,6 +237,7 @@ public class ViewerActivity extends Activity {
                 if (Util.move(this, file, dest)) finish();
                 else Util.toast(this, "No se pudo mover");
             }));
+            m.add("Analizar metadatos", R.drawable.ic_info, () -> startActivity(new Intent(this, MetaLabActivity.class).putExtra("path", file.getPath())));
             if (!Util.isVideo(file)) m.add("Poner clave", R.drawable.ic_lock, this::lockPhoto);
             m.show();
         });

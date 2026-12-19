@@ -659,6 +659,8 @@ public class MainActivity extends Activity {
         rows.add(wrap(setting(R.drawable.ic_storage, 0xFF4CBB50, "Almacenamiento",
                 String.format(Locale.US, "%.1f GB libres de %.1f GB",
                         s.getAvailableBytes() / 1e9, s.getTotalBytes() / 1e9), () -> { })));
+        rows.add(wrap(setting(R.drawable.ic_info, 0xFF2BB3A3, "Laboratorio de privacidad",
+                "Analizar, editar y limpiar metadatos", () -> startActivity(new Intent(this, MetaLabActivity.class)))));
         rows.add(wrap(setting(R.drawable.ic_lock, 0xFF2BB3A3, "Metadatos al compartir",
                 Shares.always(this) ? "Siempre se quitan" : "Preguntar cada vez", () ->
                 new Ui.Menu(this).title("Al compartir una foto")

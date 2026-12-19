@@ -21,6 +21,7 @@
         <activity android:name=".ViewerActivity"/>
         <activity android:name=".EditorActivity"
             android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout"/>
+        <activity android:name=".MetaLabActivity"/>
         <activity android:name=".VaultActivity"
             android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout"
             android:windowSoftInputMode="adjustResize"/>

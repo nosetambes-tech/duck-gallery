@@ -44,7 +44,10 @@ final class Shares {
         File first = null;
         for (File f : files) if (Metadata.isPhoto(f)) { first = f; break; }
         if (first == null) { original.run(); return; }
-        if (always(a)) { cleanAndSend(a, files); return; }
+        boolean withGps = false;
+        if (always(a) && MetaLab.rule(a, "askgps", true))
+            for (File f : files) if (Metadata.isPhoto(f) && MetaLab.hasGps(f)) { withGps = true; break; }
+        if (always(a) && !withGps) { cleanAndSend(a, files); return; }
         List<String> found = Metadata.found(first);
         final File preview = first;
         final float dp = a.getResources().getDisplayMetrics().density;
@@ -118,6 +121,9 @@ final class Shares {
         LinearLayout.LayoutParams ol = new LinearLayout.LayoutParams(-1, (int) (50 * dp));
         ol.topMargin = (int) (8 * dp);
         box.addView(orig, ol);
+        TextView lab = Ui.text(a, "Analizar en el laboratorio", 14, Ui.BLUE, Gravity.CENTER);
+        lab.setOnClickListener(v -> { d.dismiss(); a.startActivity(new Intent(a, MetaLabActivity.class).putExtra("path", preview.getPath())); });
+        box.addView(lab, new LinearLayout.LayoutParams(-1, (int) (42 * dp)));
         TextView cancel = Ui.text(a, "Cancelar", 15, 0xFF999999, Gravity.CENTER);
         cancel.setOnClickListener(v -> d.dismiss());
         box.addView(cancel, new LinearLayout.LayoutParams(-1, (int) (46 * dp)));
@@ -137,7 +143,7 @@ final class Shares {
             for (File f : files) {
                 if (p.cancelled()) throw new Archives.Cancelled();
                 p.step(n++, files.size(), f.getName());
-                ready.add(Metadata.isPhoto(f) ? Metadata.strip(f, dir) : f);
+                ready.add(Metadata.isPhoto(f) ? MetaLab.cleanForShare(a, f, dir) : f);
             }
         }, err -> {
             if (err == null) send(a, ready);
