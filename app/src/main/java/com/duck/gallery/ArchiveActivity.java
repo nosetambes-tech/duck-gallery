@@ -1522,7 +1522,7 @@ public class ArchiveActivity extends Activity {
         for (File f : subs) names.add("📁  " + f.getName());
         String where = cur.equals(base) ? (base.equals(ROOT) ? "Almacenamiento" : volumeName(base))
                 : cur.getPath().substring(base.getPath().length() + 1).replace("/", "  ›  ");
-        new AlertDialog.Builder(this).setTitle(where)
+        new Dlg(this).setTitle(where)
                 .setItems(names.toArray(new String[0]), (d, i) -> {
                     if (!cur.equals(base)) {
                         if (i == 0) { chooseFolder(cur.getParentFile(), base); return; }

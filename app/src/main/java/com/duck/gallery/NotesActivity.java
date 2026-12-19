@@ -545,7 +545,7 @@ public class NotesActivity extends Activity {
         p.addView(entry(R.drawable.ic_hash, "Etiquetas", tagFilter != null, this::tagsDialog));
         p.addView(section(""));
         p.addView(entry(R.drawable.ic_settings, "Ajustes", false, this::settingsDialog));
-        p.addView(entry(R.drawable.ic_info, "Acerca de", false, () -> new AlertDialog.Builder(this).setTitle("Notas")
+        p.addView(entry(R.drawable.ic_info, "Acerca de", false, () -> new Dlg(this).setTitle("Notas")
                 .setMessage("Bloc de notas de Archivitos. Tus notas se guardan en este teléfono, en una carpeta oculta de la app.")
                 .setPositiveButton("Cerrar", null).show()));
         sv.addView(p, -1, -2);
@@ -599,10 +599,10 @@ public class NotesActivity extends Activity {
         List<String> items = new ArrayList<>(b);
         items.add("＋  Nueva libreta");
         if (!b.isEmpty()) items.add("🗑  Eliminar una libreta");
-        new AlertDialog.Builder(this).setTitle("Tus libretas").setItems(items.toArray(new String[0]), (d, i) -> {
+        new Dlg(this).setTitle("Tus libretas").setItems(items.toArray(new String[0]), (d, i) -> {
             if (i < b.size()) setView(ALL, b.get(i), null);
             else if (i == b.size()) newBook(null);
-            else new AlertDialog.Builder(this).setTitle("Eliminar libreta").setItems(b.toArray(new String[0]), (d2, k) -> {
+            else new Dlg(this).setTitle("Eliminar libreta").setItems(b.toArray(new String[0]), (d2, k) -> {
                 List<String> left = books();
                 left.remove(b.get(k));
                 saveNames("_libretas.cfg", left);
@@ -632,10 +632,10 @@ public class NotesActivity extends Activity {
         for (String s : t) items.add("#" + s);
         items.add("＋  Nueva etiqueta");
         if (!t.isEmpty()) items.add("🗑  Eliminar una etiqueta");
-        new AlertDialog.Builder(this).setTitle("Etiquetas").setItems(items.toArray(new String[0]), (d, i) -> {
+        new Dlg(this).setTitle("Etiquetas").setItems(items.toArray(new String[0]), (d, i) -> {
             if (i < t.size()) setView(ALL, null, t.get(i));
             else if (i == t.size()) newTag(null);
-            else new AlertDialog.Builder(this).setTitle("Eliminar etiqueta").setItems(items.subList(0, t.size()).toArray(new String[0]), (d2, k) -> {
+            else new Dlg(this).setTitle("Eliminar etiqueta").setItems(items.subList(0, t.size()).toArray(new String[0]), (d2, k) -> {
                 List<String> left = allTags();
                 left.remove(t.get(k));
                 saveNames("_etiquetas.cfg", left);
@@ -671,7 +671,7 @@ public class NotesActivity extends Activity {
     private void settingsDialog() {
         String[] items = {"Disposición: " + (grid ? "cuadrícula" : "lista") + " (cambiar)",
                 (showHidden ? "☑" : "☐") + "  Mostrar notas ocultas", "Vaciar las notas eliminadas"};
-        new AlertDialog.Builder(this).setTitle("Ajustes").setItems(items, (d, i) -> {
+        new Dlg(this).setTitle("Ajustes").setItems(items, (d, i) -> {
             if (i == 0) { grid = !grid; prefs.edit().putBoolean("grid", grid).apply(); }
             else if (i == 1) { showHidden = !showHidden; prefs.edit().putBoolean("hidden", showHidden).apply(); }
             else { Util.confirm(this, "¿Eliminar para siempre todas las notas de «Eliminadas»?", () -> {
@@ -818,7 +818,7 @@ public class NotesActivity extends Activity {
         List<String> items = new ArrayList<>();
         items.add("Sin libreta");
         items.addAll(b);
-        new AlertDialog.Builder(this).setTitle("Libreta").setItems(items.toArray(new String[0]), (d, i) -> {
+        new Dlg(this).setTitle("Libreta").setItems(items.toArray(new String[0]), (d, i) -> {
             setMeta("book", i == 0 ? null : b.get(i - 1));
             buildEditorKeep();
         }).show();
@@ -1087,7 +1087,7 @@ public class NotesActivity extends Activity {
     }
 
     private void colorDialog() {
-        new AlertDialog.Builder(this).setTitle("Color de la nota").setItems(COLOR_NAMES, (d, i) -> setMeta("color", COLORS[i] == 0 ? null : String.valueOf(COLORS[i]))).show();
+        new Dlg(this).setTitle("Color de la nota").setItems(COLOR_NAMES, (d, i) -> setMeta("color", COLORS[i] == 0 ? null : String.valueOf(COLORS[i]))).show();
     }
 
     private void noteTagsDialog() {
@@ -1229,7 +1229,7 @@ public class NotesActivity extends Activity {
             chip.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
             chip.setPadding(dp(14), dp(10), dp(14), dp(10));
             chip.setBackground(Ui.round(this, Look.card(), 18));
-            chip.setOnClickListener(v -> new AlertDialog.Builder(this).setTitle(f.getName())
+            chip.setOnClickListener(v -> new Dlg(this).setTitle(f.getName())
                     .setItems(new String[]{"Guardar en Descargas/Notas", "Quitar de la nota"}, (d, i) -> {
                         if (i == 0) {
                             File dir = new File(Util.ROOT, "Download/Notas");

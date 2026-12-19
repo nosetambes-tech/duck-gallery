@@ -145,7 +145,7 @@ public class MainActivity extends Activity {
                 StringBuilder message = new StringBuilder();
                 for (String line; (line = r.readLine()) != null && message.length() < 1500; )
                     message.append(line).append('\n');
-                new AlertDialog.Builder(this).setTitle("La app se cerró. Manda una captura de esto")
+                new Dlg(this).setTitle("La app se cerró. Manda una captura de esto")
                         .setMessage(message).setPositiveButton("Cerrar", null).show();
             } catch (IOException ignored) { }
             log.delete();
@@ -538,7 +538,7 @@ public class MainActivity extends Activity {
                         .add("Quitar siempre los metadatos", R.drawable.ic_lock, Shares.always(this), () -> { Shares.setAlways(this, true); build(); })
                         .show())));
         rows.add(wrap(setting(R.drawable.ic_info, 0xFF8E8E93, "Información", "Archivitos", () ->
-                new AlertDialog.Builder(this).setIcon(R.drawable.duck_logo).setTitle("Archivitos")
+                new Dlg(this).setIcon(R.drawable.duck_logo).setTitle("Archivitos")
                         .setMessage("Tu galería con pato. 🦆").setPositiveButton("Cerrar", null).show())));
     }
 
@@ -867,7 +867,7 @@ public class MainActivity extends Activity {
         }
         String[] names = new String[paths.size()];
         for (int i = 0; i < names.length; i++) names[i] = new File(paths.get(i)).getName();
-        new AlertDialog.Builder(this).setTitle("Toca un álbum para mostrarlo")
+        new Dlg(this).setTitle("Toca un álbum para mostrarlo")
                 .setItems(names, (d, i) -> {
                     Store.setHidden(Collections.singletonList(new File(paths.get(i))), false);
                     reload();

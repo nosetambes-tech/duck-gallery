@@ -339,7 +339,7 @@ public class VaultActivity extends Activity {
 
     private void menu() {
         String[] names = {"Seleccionar", "Cambiar código", "Quitar la bóveda"};
-        new AlertDialog.Builder(this).setItems(names, (d, i) -> {
+        new Dlg(this).setItems(names, (d, i) -> {
             if (i == 0) {
                 selecting = true;
                 refreshContent();

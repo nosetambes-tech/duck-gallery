@@ -478,7 +478,7 @@ public class EditorActivity extends Activity {
         boolean canReplace = n.endsWith(".jpg") || n.endsWith(".jpeg") || n.endsWith(".png");
         String[] options = canReplace ? new String[]{"Guardar una copia", "Reemplazar la original"}
                 : new String[]{"Guardar una copia"};
-        new AlertDialog.Builder(this).setTitle("Guardar").setItems(options, (d, i) -> {
+        new Dlg(this).setTitle("Guardar").setItems(options, (d, i) -> {
             if (i == 1) Util.confirm(this, "La foto original se sustituirá y no se podrá recuperar. ¿Continuar?",
                     () -> write(true));
             else write(false);

@@ -272,7 +272,7 @@ final class Util {
     }
 
     static void confirm(Activity a, String message, Runnable yes) {
-        new AlertDialog.Builder(a).setMessage(message)
+        new Dlg(a).setMessage(message)
                 .setPositiveButton("Sí", (d, w) -> yes.run())
                 .setNegativeButton("Cancelar", null).show();
     }

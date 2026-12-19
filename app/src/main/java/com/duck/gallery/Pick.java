@@ -34,7 +34,7 @@ final class Pick {
         for (File f : subs) names.add("📁  " + f.getName());
         String where = top ? (base.equals(Util.ROOT) ? "Almacenamiento" : base.getName())
                 : cur.getPath().substring(base.getPath().length() + 1).replace("/", "  ›  ");
-        new AlertDialog.Builder(a).setTitle(where)
+        new Dlg(a).setTitle(where)
                 .setItems(names.toArray(new String[0]), (d, i) -> {
                     if (!top) {
                         if (i == 0) { show(a, cur.getParentFile(), base, ok, done); return; }

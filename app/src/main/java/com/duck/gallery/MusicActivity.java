@@ -348,7 +348,7 @@ public class MusicActivity extends Activity implements MusicService.Listener {
         Collections.sort(names, String.CASE_INSENSITIVE_ORDER);
         List<String> labels = new ArrayList<>(names);
         labels.add("＋ Nueva lista…");
-        new AlertDialog.Builder(this).setTitle("Añadir a lista").setItems(labels.toArray(new String[0]), (d, i) -> {
+        new Dlg(this).setTitle("Añadir a lista").setItems(labels.toArray(new String[0]), (d, i) -> {
             if (i == names.size()) {
                 Util.ask(this, "Nueva lista", "", "Nombre de la lista", "Crear", "", n -> add(n.trim(), s));
             } else add(names.get(i), s);
@@ -627,7 +627,7 @@ public class MusicActivity extends Activity implements MusicService.Listener {
                             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                     startActivity(Intent.createChooser(send, "Enviar"));
                 })
-                .add("Detalles", R.drawable.ic_info, () -> new AlertDialog.Builder(this).setTitle(s.title)
+                .add("Detalles", R.drawable.ic_info, () -> new Dlg(this).setTitle(s.title)
                         .setMessage("Artista: " + s.artist + "\nÁlbum: " + s.album + "\nDuración: " + time((int) s.duration) + "\n\n" + s.path)
                         .setPositiveButton("Cerrar", null).show())
                 .show();
@@ -902,7 +902,7 @@ public class MusicActivity extends Activity implements MusicService.Listener {
         String[] n = new String[v.length];
         int sel = 2;
         for (int i = 0; i < v.length; i++) { n[i] = v[i] + "×"; if (Math.abs(v[i] - s.speed()) < 0.01f) sel = i; }
-        new AlertDialog.Builder(this).setTitle("Velocidad de reproducción")
+        new Dlg(this).setTitle("Velocidad de reproducción")
                 .setSingleChoiceItems(n, sel, (d, i) -> { s.setSpeed(v[i]); d.dismiss(); }).show();
     }
 
@@ -911,7 +911,7 @@ public class MusicActivity extends Activity implements MusicService.Listener {
         if (s == null) return;
         String[] n = {"Desactivar", "15 minutos", "30 minutos", "45 minutos", "1 hora", "1 hora 30 min", "Al terminar esta canción"};
         int[] m = {0, 15, 30, 45, 60, 90, -1};
-        new AlertDialog.Builder(this).setTitle("Apagar la música…").setItems(n, (d, i) -> {
+        new Dlg(this).setTitle("Apagar la música…").setItems(n, (d, i) -> {
             if (m[i] == -1) s.sleepAfterThisSong(); else s.sleepIn(m[i]);
             Util.toast(this, m[i] == 0 ? "Temporizador desactivado" : m[i] == -1 ? "Se detendrá al terminar la canción" : "Se detendrá en " + n[i]);
         }).show();
@@ -1021,7 +1021,7 @@ public class MusicActivity extends Activity implements MusicService.Listener {
         }
         ScrollView sv = new ScrollView(this);
         sv.addView(box);
-        new AlertDialog.Builder(this).setTitle("Ecualizador").setView(sv).setPositiveButton("Listo", null).show();
+        new Dlg(this).setTitle("Ecualizador").setView(sv).setPositiveButton("Listo", null).show();
     }
 
     // ---- Back ----

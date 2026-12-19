@@ -406,7 +406,7 @@ public class SwipeCleanActivity extends Activity {
         o.inJustDecodeBounds = true;
         BitmapFactory.decodeFile(f.getPath(), o);
         String dims = o.outWidth > 0 ? o.outWidth + " × " + o.outHeight + " px\n" : "";
-        new AlertDialog.Builder(this).setTitle(f.getName())
+        new Dlg(this).setTitle(f.getName())
                 .setMessage(dims + Formatter.formatFileSize(this, f.length()) + "\n"
                         + DateFormat.format("d MMM yyyy, HH:mm", f.lastModified()) + "\n" + f.getParent())
                 .setPositiveButton("Cerrar", null).show();

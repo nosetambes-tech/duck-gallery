@@ -303,7 +303,7 @@ public class DocsActivity extends Activity {
             prefs.edit().putBoolean("night", on).apply();
             Util.toast(this, on ? "Los PDF se abrirán en modo noche" : "Los PDF se abrirán en modo claro");
         }));
-        p.addView(drawerEntry(R.drawable.ic_info, "Acerca de", false, () -> new AlertDialog.Builder(this).setTitle("Documentos")
+        p.addView(drawerEntry(R.drawable.ic_info, "Acerca de", false, () -> new Dlg(this).setTitle("Documentos")
                 .setMessage("Lector de PDF y textos de Archivitos. Las anotaciones se guardan en una copia nueva; el original no se toca.")
                 .setPositiveButton("Cerrar", null).show()));
         sv.addView(p, -1, -2);
@@ -462,7 +462,7 @@ public class DocsActivity extends Activity {
             renderer = new PdfRenderer(pfd);
         } catch (Exception e) {
             closePdf();
-            new AlertDialog.Builder(this).setMessage("No se pudo abrir este PDF. Puede estar protegido con contraseña o dañado.")
+            new Dlg(this).setMessage("No se pudo abrir este PDF. Puede estar protegido con contraseña o dañado.")
                     .setPositiveButton("Aceptar", null).show();
             return;
         }
@@ -565,7 +565,7 @@ public class DocsActivity extends Activity {
                 .add("Imprimir", R.drawable.ic_print, () -> exportThen(this::print))
                 .add("Esta página como imagen", R.drawable.ic_photos, this::pageAsImage)
                 .add("Enviar", R.drawable.ic_send, () -> exportThen(this::sharePdf))
-                .add("Información", R.drawable.ic_info, () -> new AlertDialog.Builder(this).setTitle(docName)
+                .add("Información", R.drawable.ic_info, () -> new Dlg(this).setTitle(docName)
                         .setMessage(order.size() + " páginas\n" + size(doc.length()) + "\n\n" + doc.getPath()
                                 + "\n\nLas anotaciones y cambios de páginas se guardan en una copia nueva; el original no se toca.")
                         .setPositiveButton("Cerrar", null).show())
@@ -987,7 +987,7 @@ public class DocsActivity extends Activity {
     private void backFromPdf() {
         if (annotating) { setAnnotating(false); return; }
         if (edited) {
-            new AlertDialog.Builder(this).setMessage("Tienes cambios sin guardar en este documento.")
+            new Dlg(this).setMessage("Tienes cambios sin guardar en este documento.")
                     .setPositiveButton("Guardar copia", (d, w) -> saveDialog())
                     .setNegativeButton("Salir sin guardar", (d, w) -> home())
                     .setNeutralButton("Seguir", null).show();
@@ -1084,7 +1084,7 @@ public class DocsActivity extends Activity {
                     String t = editor.getText().toString().trim();
                     int words = t.isEmpty() ? 0 : t.split("\\s+").length;
                     int lines = t.isEmpty() ? 0 : t.split("\n", -1).length;
-                    new AlertDialog.Builder(this).setTitle("Conteo")
+                    new Dlg(this).setTitle("Conteo")
                             .setMessage(words + " palabras\n" + editor.getText().length() + " caracteres\n" + lines + " líneas").setPositiveButton("Cerrar", null).show();
                 })
                 .add("Enviar", R.drawable.ic_send, this::shareText)
@@ -1183,7 +1183,7 @@ public class DocsActivity extends Activity {
 
     private void backFromText() {
         if (dirty && editor.length() > 0) {
-            new AlertDialog.Builder(this).setMessage("Tienes cambios sin guardar.")
+            new Dlg(this).setMessage("Tienes cambios sin guardar.")
                     .setPositiveButton("Guardar", (d, w) -> { saveText(); if (!dirty) home(); })
                     .setNegativeButton("Descartar", (d, w) -> home())
                     .setNeutralButton("Seguir", null).show();
