@@ -214,6 +214,7 @@ public class ViewerActivity extends Activity {
             child = true;
             startActivityForResult(new Intent(this, EditorActivity.class).putExtra("path", file.getPath()), 1);
         });
+        if (!Util.isVideo(file)) add("Clave", R.drawable.ic_lock, this::lockPhoto);
         add("Enviar", R.drawable.ic_send, () -> Shares.ask(this, Collections.singletonList(file),
                 () -> Shares.send(this, Collections.singletonList(file))));
         add("Mover", R.drawable.ic_move, () -> MovePicker.show(this, Collections.singletonList(file), dest -> {
@@ -224,6 +225,26 @@ public class ViewerActivity extends Activity {
             if (Util.delete(this, Collections.singletonList(file)) == 0) finish();
             else Util.toast(this, "No se pudo borrar");
         }));
+    }
+
+    private void lockPhoto() {
+        Work.password(this, "Elige una contraseña para esta foto", false, first -> {
+            if (first.length < 4) { Util.toast(this, "Usa al menos 4 caracteres"); return; }
+            Work.password(this, "Repite la contraseña", false, again -> {
+                if (!java.util.Arrays.equals(first, again)) { Util.toast(this, "Las contraseñas no coinciden"); return; }
+                Util.toast(this, "Protegiendo…");
+                final File target = file;
+                new Thread(() -> {
+                    try {
+                        PhotoLock.lock(this, target, first);
+                        Library.stale = true;
+                        runOnUiThread(() -> { Util.toast(this, "Foto protegida. La encuentras en Menú → Protegidas"); finish(); });
+                    } catch (Exception e) {
+                        runOnUiThread(() -> Util.toast(this, "No se pudo proteger: " + (e.getMessage() == null ? "error" : e.getMessage())));
+                    }
+                }).start();
+            });
+        });
     }
 
     private void add(String name, int icon, Runnable run) {

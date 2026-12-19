@@ -45,11 +45,10 @@ final class Dlg {
 
     private int dp(float v) { return Ui.dp(a, v); }
 
-    private int pickIcon(int[] tint) {
+    private int pickIcon() {
         String s = ((title == null ? "" : title) + " " + (message == null ? "" : message)).toLowerCase(Locale.ROOT);
-        tint[0] = Ui.BLUE;
-        if (s.contains("papelera") || s.contains("eliminar") || s.contains("borrar") || s.contains("para siempre")) { tint[0] = 0xFFE0434B; return R.drawable.ic_trash; }
-        if (s.contains("salir") || s.contains("perder") || s.contains("descart") || s.contains("sin guardar")) { tint[0] = 0xFFF07427; return R.drawable.ic_undo; }
+        if (s.contains("papelera") || s.contains("eliminar") || s.contains("borrar") || s.contains("para siempre")) return R.drawable.ic_trash;
+        if (s.contains("salir") || s.contains("perder") || s.contains("descart") || s.contains("sin guardar")) return R.drawable.ic_undo;
         if (s.contains("bóveda") || s.contains("contraseña") || s.contains("candado")) return R.drawable.ic_lock;
         if (s.contains("guardar")) return R.drawable.ic_save;
         if (s.contains("mover")) return R.drawable.ic_move;
@@ -67,16 +66,14 @@ final class Dlg {
         box.setBackground(Ui.round(a, Look.dialog(), 30));
         box.setPadding(dp(22), dp(22), dp(22), dp(14));
 
-        int[] tint = new int[1];
-        int res = icon != 0 ? icon : pickIcon(tint);
-        if (icon != 0) tint[0] = Ui.BLUE;
+        int res = icon != 0 ? icon : pickIcon();
         LinearLayout head = new LinearLayout(a);
         head.setGravity(Gravity.CENTER_VERTICAL);
         ImageView badge = new ImageView(a);
         badge.setImageResource(res);
         badge.setColorFilter(Color.WHITE);
         badge.setPadding(dp(10), dp(10), dp(10), dp(10));
-        badge.setBackground(Ui.round(a, tint[0], 22));
+        badge.setBackground(Ui.round(a, Ui.BLUE, 22));
         head.addView(badge, dp(44), dp(44));
         TextView t = Ui.text(a, title != null ? title.toString() : message != null && items == null ? message.toString() : "", title != null ? 20 : 17, Look.text(), Gravity.START);
         t.setTypeface(title != null ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
@@ -142,7 +139,7 @@ final class Dlg {
             if (posText != null) {
                 TextView p = Ui.text(a, posText.toString(), 15, Color.WHITE, Gravity.CENTER);
                 p.setTypeface(Typeface.DEFAULT_BOLD);
-                p.setBackground(Ui.round(a, tint[0] == Ui.BLUE || icon != 0 ? Ui.BLUE : tint[0], 23));
+                p.setBackground(Ui.round(a, Ui.BLUE, 23));
                 p.setPadding(dp(22), 0, dp(22), 0);
                 p.setOnClickListener(v -> { d.dismiss(); if (pos != null) pos.onClick(d, DialogInterface.BUTTON_POSITIVE); });
                 buttons.addView(p, -2, dp(46));

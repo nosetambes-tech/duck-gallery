@@ -88,6 +88,7 @@
                 <data android:mimeType="video/*"/>
             </intent-filter>
         </activity>
+        <activity android:name=".LockedActivity" android:exported="false"/>
         <receiver android:name=".NoteAlarm" android:exported="false"/>
         <provider android:name=".ArchiveProvider" android:authorities="com.duck.gallery.archive"
             android:exported="false" android:grantUriPermissions="true"/>

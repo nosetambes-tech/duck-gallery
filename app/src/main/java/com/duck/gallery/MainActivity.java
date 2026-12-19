@@ -31,7 +31,7 @@ public class MainActivity extends Activity {
     private static final int NONE = 0, VIDEOS = 1, FAVORITES = 2, RECENT = 3, TRASH = 4,
             SETTINGS = 5, DUPLICATES = 6;
     private static final int ALL = 0, IMAGES = 1, ONLY_VIDEOS = 2, GIFS = 3;
-    private static final int NOTES = 99, ARCHIVE = 98, CLEAN = 97;
+    private static final int NOTES = 99, ARCHIVE = 98, CLEAN = 97, LOCKED = 94;
 
     private static final class Row {
         String label;          // section title
@@ -523,8 +523,8 @@ public class MainActivity extends Activity {
                 Store.favorites().size() + " elementos", () -> open(FAVORITES))));
         rows.add(wrap(setting(R.drawable.ic_trash, 0xFFF07427, "Papelera",
                 Util.media(Store.TRASH).size() + " elementos", () -> open(TRASH))));
-        rows.add(wrap(setting(R.drawable.ic_copy, 0xFF10A8A0, "Archivos duplicados",
-                "Busca archivos repetidos", this::findDuplicates)));
+        rows.add(wrap(setting(R.drawable.ic_copy, 0xFF10A8A0, "Detector de fotos",
+                "Duplicadas, borrosas y oscuras", this::findChooser)));
         rows.add(wrap(setting(R.drawable.ic_folder, 0xFF7B61E8, "Álbumes ocultos",
                 Store.hidden().size() + " álbumes", this::showHidden)));
         StatFs s = new StatFs(Util.ROOT.getPath());
@@ -543,6 +543,101 @@ public class MainActivity extends Activity {
     }
 
     // ---- Duplicates ----
+
+    private int findMode; // 0 duplicates, 1 blurry, 2 dark
+    private List<File> weak; // blurry or dark photos; null while analyzing
+
+    private void findChooser() {
+        new Ui.Menu(this).title("¿Qué quieres buscar?")
+                .add("Fotos duplicadas", R.drawable.ic_copy, () -> { findMode = 0; findDuplicates(); })
+                .add("Fotos borrosas", R.drawable.ic_zoom_in, () -> { findMode = 1; findWeak(); })
+                .add("Fotos oscuras", R.drawable.ic_night, () -> { findMode = 2; findWeak(); })
+                .show();
+    }
+
+    private void findWeak() {
+        weak = null;
+        open(DUPLICATES);
+        final int mode = findMode;
+        List<File> files = new ArrayList<>(library.media);
+        scanner.execute(() -> {
+            List<File> bad = new ArrayList<>();
+            for (File f : files) {
+                if (Util.isVideo(f) || Util.isGif(f) || !f.isFile()) continue;
+                Bitmap b = Util.load(f, 256);
+                if (b == null) continue;
+                try {
+                    if (mode == 1 ? isBlurry(b) : isDark(b)) bad.add(f);
+                } finally { b.recycle(); }
+            }
+            runOnUiThread(() -> {
+                if (isDestroyed()) return;
+                if (findMode != mode) return;
+                weak = bad;
+                if (screen == DUPLICATES && dir == null) build();
+            });
+        });
+    }
+
+    private static int[] gray(Bitmap b) {
+        int w = b.getWidth(), h = b.getHeight();
+        int[] px = new int[w * h];
+        b.getPixels(px, 0, w, 0, 0, w, h);
+        for (int i = 0; i < px.length; i++) {
+            int c = px[i];
+            px[i] = (((c >> 16) & 255) * 77 + ((c >> 8) & 255) * 151 + (c & 255) * 28) >> 8;
+        }
+        return px;
+    }
+
+    /** Few sharp edges: the variance of a Laplacian filter is small when the photo is out of focus. */
+    private static boolean isBlurry(Bitmap b) {
+        int w = b.getWidth(), h = b.getHeight();
+        if (w < 8 || h < 8) return false;
+        int[] g = gray(b);
+        double sum = 0, sum2 = 0;
+        int n = 0;
+        for (int y = 1; y < h - 1; y++) {
+            for (int x = 1; x < w - 1; x++) {
+                int i = y * w + x;
+                int l = 4 * g[i] - g[i - 1] - g[i + 1] - g[i - w] - g[i + w];
+                sum += l;
+                sum2 += (double) l * l;
+                n++;
+            }
+        }
+        double mean = sum / n;
+        return sum2 / n - mean * mean < 45;
+    }
+
+    private static boolean isDark(Bitmap b) {
+        int[] g = gray(b);
+        long total = 0;
+        for (int v : g) total += v;
+        return total / (double) g.length < 45;
+    }
+
+    private void buildWeak() {
+        String what = findMode == 1 ? "borrosas" : "oscuras";
+        if (weak == null) {
+            rows.add(label("Analizando fotos…"));
+            return;
+        }
+        weak.removeIf(f -> !f.exists());
+        if (weak.isEmpty()) {
+            rows.add(label("No se encontraron fotos " + what));
+            return;
+        }
+        final List<File> all = new ArrayList<>(weak);
+        rows.add(wrap(pill("Enviar las " + all.size() + " fotos a la papelera", () -> Util.confirmTrash(this, all, () -> {
+            Util.delete(this, all);
+            weak = null;
+            reload();
+            findWeak();
+        }))));
+        rows.add(label(all.size() + " fotos " + what + " · toca una para revisarla"));
+        addRows(weak, columns(), false);
+    }
 
     private void findDuplicates() {
         duplicates = null;
@@ -581,6 +676,7 @@ public class MainActivity extends Activity {
     }
 
     private void buildDuplicates() {
+        if (findMode != 0) { buildWeak(); return; }
         if (duplicates == null) {
             rows.add(label("Buscando…"));
             return;
@@ -615,6 +711,10 @@ public class MainActivity extends Activity {
         if (screen != SETTINGS) {
             names.add("Seleccionar");
             runs.add(() -> { selecting = true; refresh(); });
+        }
+        if (screen == NONE && (dir != null || tab == PHOTOS || tab == ALBUMS)) {
+            names.add("Foto aleatoria");
+            runs.add(this::randomPhoto);
         }
         if (dir != null) {
             names.add("Nuevo subálbum");
@@ -711,7 +811,7 @@ public class MainActivity extends Activity {
     }
 
     private static int menuGroup(String n) {
-        if (n.equals("Seleccionar")) return 0;
+        if (n.equals("Seleccionar") || n.equals("Foto aleatoria")) return 0;
         if (n.equals("Todo") || n.equals("Imágenes") || n.equals("Videos") || n.equals("GIFs")) return 1;
         if (n.startsWith("Miniaturas")) return 2;
         if (n.contains("lbumes") || n.contains("lbum")) return n.equals("Nuevo subálbum") ? 4 : 3;
@@ -721,6 +821,7 @@ public class MainActivity extends Activity {
     private static int menuIcon(String n) {
         switch (n) {
             case "Seleccionar": return R.drawable.ic_check;
+            case "Foto aleatoria": return R.drawable.ic_shuffle;
             case "Todo": return R.drawable.ic_albums;
             case "Imágenes": return R.drawable.ic_photos;
             case "Videos": return R.drawable.ic_video;
@@ -755,6 +856,7 @@ public class MainActivity extends Activity {
                 {"Limpiar", R.drawable.ic_swipe, CLEAN},
                 {"Notas", R.drawable.ic_note, NOTES},
                 {"Música", R.drawable.ic_music, MUSIC},
+                {"Protegidas", R.drawable.ic_lock, LOCKED},
                 {"Documentos", R.drawable.ic_doc, DOCS},
                 {"Archivador", R.drawable.ic_archive, ARCHIVE},
                 {"Ajustes", R.drawable.ic_settings, SETTINGS}}));
@@ -785,6 +887,7 @@ public class MainActivity extends Activity {
                 int id = (Integer) e[2];
                 if (id == CLEAN) chooseCleanAlbum();
                 else if (id == NOTES) startActivity(new Intent(this, NotesActivity.class));
+                else if (id == LOCKED) startActivity(new Intent(this, LockedActivity.class));
                 else if (id == MUSIC) startActivity(new Intent(this, MusicActivity.class));
                 else if (id == DOCS) startActivity(new Intent(this, DocsActivity.class));
                 else if (id == ARCHIVE) startActivity(new Intent(this, ArchiveActivity.class));
@@ -843,6 +946,29 @@ public class MainActivity extends Activity {
         w.setGravity(Gravity.BOTTOM);
         sheet.show();
         w.setLayout(width, -2);
+    }
+
+    private void openCamera() {
+        Library.stale = true;
+        try {
+            startActivity(new Intent(android.provider.MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        } catch (Exception e) {
+            try {
+                startActivity(new Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE));
+            } catch (Exception e2) { Util.toast(this, "No se encontró la cámara"); }
+        }
+    }
+
+    /** Opens one photo picked by chance from the album being shown, or from the whole gallery on the home screen. */
+    private void randomPhoto() {
+        List<File> pool = new ArrayList<>();
+        List<File> src = dir != null ? Util.media(dir) : screen == NONE ? library.media : new ArrayList<>();
+        if (dir == null && screen != NONE) for (Row r : rows) if (r.files != null && !r.cards) src = r.files;
+        for (File f : src) if (f.isFile() && !Util.isVideo(f)) pool.add(f);
+        if (pool.isEmpty()) { Util.toast(this, "No hay fotos para elegir"); return; }
+        File pick = pool.get(new Random().nextInt(pool.size()));
+        ViewerActivity.sequence = pool;
+        startActivity(new Intent(this, ViewerActivity.class).putExtra("path", pick.getPath()));
     }
 
     private void chooseSort() {
@@ -907,6 +1033,7 @@ public class MainActivity extends Activity {
     private String title() {
         if (dir != null) return name(dir);
         String[] screens = {"", "Videos", "Favoritos", "Recientes", "Papelera", "Ajustes", "Duplicados"};
+        if (screen == DUPLICATES) return findMode == 1 ? "Fotos borrosas" : findMode == 2 ? "Fotos oscuras" : "Duplicados";
         if (screen != NONE) return screens[screen];
         return tab == PHOTOS ? "Fotos" : "Álbumes";
     }
@@ -935,6 +1062,7 @@ public class MainActivity extends Activity {
         if (!selecting) {
             tabButton("Fotos", R.drawable.ic_photos, tab == PHOTOS, () -> showTab(PHOTOS));
             tabButton("Álbumes", R.drawable.ic_albums, tab == ALBUMS, () -> showTab(ALBUMS));
+            tabButton("Cámara", R.drawable.ic_camera, false, this::openCamera);
             tabButton("Menú", R.drawable.ic_menu, false, this::menuSheet);
             return;
         }

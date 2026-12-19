@@ -21,10 +21,28 @@
 <style name="RoundLight" parent="android:Theme.Material.Light.Dialog.Alert">
 <item name="android:windowBackground">@drawable/dlg_light</item>
 </style>
-<style name="Acc0"><item name="android:colorAccent">#4A9BFF</item></style>
-<style name="Acc1"><item name="android:colorAccent">#9C5BE8</item></style>
-<style name="Acc2"><item name="android:colorAccent">#4CBB50</item></style>
-<style name="Acc3"><item name="android:colorAccent">#EF5A6F</item></style>
-<style name="Acc4"><item name="android:colorAccent">#F07427</item></style>
-<style name="Acc5"><item name="android:colorAccent">#10A8A0</item></style>
+<style name="RoundDark0" parent="RoundDark"><item name="android:colorAccent">#4A9BFF</item></style>
+<style name="RoundLight0" parent="RoundLight"><item name="android:colorAccent">#1565C0</item></style>
+<style name="AccDark0"><item name="android:colorAccent">#4A9BFF</item><item name="android:alertDialogTheme">@style/RoundDark0</item></style>
+<style name="AccLight0"><item name="android:colorAccent">#1565C0</item><item name="android:alertDialogTheme">@style/RoundLight0</item></style>
+<style name="RoundDark1" parent="RoundDark"><item name="android:colorAccent">#9C5BE8</item></style>
+<style name="RoundLight1" parent="RoundLight"><item name="android:colorAccent">#7B3FC9</item></style>
+<style name="AccDark1"><item name="android:colorAccent">#9C5BE8</item><item name="android:alertDialogTheme">@style/RoundDark1</item></style>
+<style name="AccLight1"><item name="android:colorAccent">#7B3FC9</item><item name="android:alertDialogTheme">@style/RoundLight1</item></style>
+<style name="RoundDark2" parent="RoundDark"><item name="android:colorAccent">#4CBB50</item></style>
+<style name="RoundLight2" parent="RoundLight"><item name="android:colorAccent">#2E8B3A</item></style>
+<style name="AccDark2"><item name="android:colorAccent">#4CBB50</item><item name="android:alertDialogTheme">@style/RoundDark2</item></style>
+<style name="AccLight2"><item name="android:colorAccent">#2E8B3A</item><item name="android:alertDialogTheme">@style/RoundLight2</item></style>
+<style name="RoundDark3" parent="RoundDark"><item name="android:colorAccent">#EF5A6F</item></style>
+<style name="RoundLight3" parent="RoundLight"><item name="android:colorAccent">#D6405A</item></style>
+<style name="AccDark3"><item name="android:colorAccent">#EF5A6F</item><item name="android:alertDialogTheme">@style/RoundDark3</item></style>
+<style name="AccLight3"><item name="android:colorAccent">#D6405A</item><item name="android:alertDialogTheme">@style/RoundLight3</item></style>
+<style name="RoundDark4" parent="RoundDark"><item name="android:colorAccent">#F07427</item></style>
+<style name="RoundLight4" parent="RoundLight"><item name="android:colorAccent">#D9600F</item></style>
+<style name="AccDark4"><item name="android:colorAccent">#F07427</item><item name="android:alertDialogTheme">@style/RoundDark4</item></style>
+<style name="AccLight4"><item name="android:colorAccent">#D9600F</item><item name="android:alertDialogTheme">@style/RoundLight4</item></style>
+<style name="RoundDark5" parent="RoundDark"><item name="android:colorAccent">#10A8A0</item></style>
+<style name="RoundLight5" parent="RoundLight"><item name="android:colorAccent">#0B857E</item></style>
+<style name="AccDark5"><item name="android:colorAccent">#10A8A0</item><item name="android:alertDialogTheme">@style/RoundDark5</item></style>
+<style name="AccLight5"><item name="android:colorAccent">#0B857E</item><item name="android:alertDialogTheme">@style/RoundLight5</item></style>
 </resources>

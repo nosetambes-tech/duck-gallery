@@ -10,7 +10,8 @@ final class Look {
 
     static final String[] ACCENT_NAMES = {"Azul", "Morado", "Verde", "Rosa", "Naranja", "Turquesa"};
     static final int[] ACCENTS = {0xFF4A9BFF, 0xFF9C5BE8, 0xFF4CBB50, 0xFFEF5A6F, 0xFFF07427, 0xFF10A8A0};
-    private static final int[] ACC_STYLE = {R.style.Acc0, R.style.Acc1, R.style.Acc2, R.style.Acc3, R.style.Acc4, R.style.Acc5};
+    private static final int[] ACC_DARK = {R.style.AccDark0, R.style.AccDark1, R.style.AccDark2, R.style.AccDark3, R.style.AccDark4, R.style.AccDark5};
+    private static final int[] ACC_LIGHT = {R.style.AccLight0, R.style.AccLight1, R.style.AccLight2, R.style.AccLight3, R.style.AccLight4, R.style.AccLight5};
 
     static boolean light;
     private static int ink;
@@ -26,7 +27,7 @@ final class Look {
         a.setTheme(light ? R.style.AppLight : R.style.App);
         int acc = Math.max(0, Math.min(ACCENTS.length - 1, prefs(a).getInt("accent", 0)));
         Ui.BLUE = ACCENTS[acc];
-        a.getTheme().applyStyle(ACC_STYLE[acc], true);
+        a.getTheme().applyStyle((light ? ACC_LIGHT : ACC_DARK)[acc], true);
     }
 
     static void setLight(Context c, boolean on) { prefs(c).edit().putBoolean("light", on).apply(); }
