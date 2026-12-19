@@ -82,6 +82,7 @@ public class MainActivity extends Activity {
             if (state.getString("dir") != null) dir = new File(state.getString("dir"));
         }
         FrameLayout root = new FrameLayout(this);
+        rootView = root;
         root.setFitsSystemWindows(true);
 
         list = new ListView(this);
@@ -1760,7 +1761,129 @@ public class MainActivity extends Activity {
         else finish();
     }
 
-    @Override public void onBackPressed() { back(); }
+    @Override public void onBackPressed() {
+        if (drawer != null) closeDrawer(); else back();
+    }
+
+    // ---- Side drawer on the home screen ----
+
+    private FrameLayout rootView, drawer;
+
+    private void closeDrawer() {
+        if (drawer == null) return;
+        rootView.removeView(drawer);
+        drawer = null;
+    }
+
+    private View drawerSection(String s) {
+        TextView t = text(s, 13, Gravity.START);
+        t.setTextColor(0xFF999999);
+        t.setPadding(dp(24), dp(16), dp(24), dp(4));
+        return t;
+    }
+
+    private View drawerEntry(int icon, String name, boolean on, Runnable run) {
+        LinearLayout l = new LinearLayout(this);
+        l.setGravity(Gravity.CENTER_VERTICAL);
+        l.setPadding(dp(24), 0, dp(16), 0);
+        if (on) l.setBackground(round(Look.active(), 28));
+        ImageView i = new ImageView(this);
+        i.setImageResource(icon);
+        i.setColorFilter(Look.text());
+        l.addView(i, dp(22), dp(22));
+        TextView t = text(name, 16, Gravity.START);
+        t.setPadding(dp(20), 0, 0, 0);
+        l.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
+        l.setOnClickListener(v -> { closeDrawer(); run.run(); });
+        FrameLayout f = new FrameLayout(this);
+        f.setPadding(dp(8), dp(1), dp(8), dp(1));
+        f.addView(l, -1, dp(50));
+        return f;
+    }
+
+    private void openDrawer() {
+        if (drawer != null) return;
+        FrameLayout overlay = new FrameLayout(this);
+        overlay.setBackgroundColor(0x88000000);
+        overlay.setOnClickListener(v -> closeDrawer());
+        ScrollView sv = new ScrollView(this);
+        sv.setBackgroundColor(Look.dialog());
+        LinearLayout p = new LinearLayout(this);
+        p.setOrientation(LinearLayout.VERTICAL);
+        p.setPadding(0, dp(24), 0, dp(24));
+        TextView head = text("Archivitos", 24, Gravity.START);
+        head.setTextColor(Ui.BLUE);
+        head.setTypeface(Typeface.DEFAULT_BOLD);
+        head.setPadding(dp(24), dp(12), dp(24), dp(8));
+        p.addView(head);
+        // Summary of the gallery
+        int videos = 0;
+        for (File f : library.media) if (Util.isVideo(f)) videos++;
+        int photos = library.media.size() - videos;
+        StatFs fs = new StatFs(Util.ROOT.getPath());
+        long total = fs.getTotalBytes(), free = fs.getAvailableBytes();
+        LinearLayout info = new LinearLayout(this);
+        info.setOrientation(LinearLayout.VERTICAL);
+        info.setPadding(dp(16), dp(14), dp(16), dp(14));
+        info.setBackground(round(Look.card(), 22));
+        info.addView(text(photos + " fotos · " + videos + " videos · " + library.albums().size() + " álbumes", 14, Gravity.START));
+        ProgressBar used = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        used.setMax(1000);
+        used.setProgress(total == 0 ? 0 : (int) ((total - free) * 1000 / total));
+        used.setProgressTintList(android.content.res.ColorStateList.valueOf(Ui.BLUE));
+        LinearLayout.LayoutParams ul = new LinearLayout.LayoutParams(-1, dp(8));
+        ul.topMargin = dp(10);
+        info.addView(used, ul);
+        TextView space = text(String.format(Locale.US, "%.1f GB libres de %.1f GB", free / 1e9, total / 1e9), 12, Gravity.START);
+        space.setTextColor(0xFF999999);
+        space.setPadding(0, dp(6), 0, 0);
+        info.addView(space);
+        LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(-1, -2);
+        il.setMargins(dp(16), dp(4), dp(16), dp(8));
+        p.addView(info, il);
+
+        p.addView(drawerEntry(R.drawable.ic_photos, "Fotos", tab == PHOTOS, () -> showTab(PHOTOS)));
+        p.addView(drawerEntry(R.drawable.ic_folder, "Álbumes", tab == ALBUMS, () -> showTab(ALBUMS)));
+        p.addView(drawerEntry(R.drawable.ic_camera, "Cámara", false, this::openCamera));
+        p.addView(drawerSection("Personalizar"));
+        p.addView(drawerEntry(R.drawable.ic_sort, "Cambiar diseño", false, this::changeDesign));
+        p.addView(drawerEntry(R.drawable.ic_palette, "Color del diseño", false, () -> {
+            Ui.Menu m = new Ui.Menu(this).title("Color del diseño");
+            for (int i = 0; i < Look.ACCENTS.length; i++) {
+                final int k = i;
+                m.add(Look.ACCENT_NAMES[i], R.drawable.ic_dot, Look.ACCENTS[i], Look.accent(this) == i, () -> { Look.setAccent(this, k); recreate(); });
+            }
+            m.show();
+        }));
+        p.addView(drawerEntry(Look.light ? R.drawable.ic_night : R.drawable.ic_dot, Look.light ? "Fondo oscuro" : "Fondo claro", false,
+                () -> { Look.setLight(this, !Look.light); recreate(); }));
+        p.addView(drawerEntry(R.drawable.ic_letters, "Color de letras", false, () -> {
+            int[] shown = {Look.light ? 0xFF000000 : 0xFFFFFFFF, 0xFF4A9BFF, 0xFFB57BFF};
+            Ui.Menu m = new Ui.Menu(this).title("Color de letras");
+            for (int i = 0; i < Look.INKS.length; i++) {
+                final int k = i;
+                m.add(Look.inkName(i), R.drawable.ic_dot, shown[i], Look.ink() == i, () -> { Look.setInk(this, k); recreate(); });
+            }
+            m.show();
+        }));
+        p.addView(drawerEntry(R.drawable.ic_info, "Fijar esta pestaña como inicio", false, () -> {
+            setPref("startTab", tab);
+            Util.toast(this, "Ahora la app abrirá en " + (tab == PHOTOS ? "Fotos" : "Álbumes"));
+        }));
+        p.addView(drawerSection("Herramientas"));
+        p.addView(drawerEntry(R.drawable.ic_play, "Presentación", false, this::slideshow));
+        p.addView(drawerEntry(R.drawable.ic_usage, "Estadísticas", false, this::stats));
+        p.addView(drawerEntry(R.drawable.ic_copy, "Detector de fotos", false, this::findChooser));
+        p.addView(drawerEntry(R.drawable.ic_swipe, "Limpiar", false, this::chooseCleanAlbum));
+        p.addView(drawerEntry(R.drawable.ic_add, "Crear álbum", false, this::newAlbum));
+        p.addView(drawerEntry(R.drawable.ic_lock, "Crear una caja fuerte", false, this::createVault));
+        p.addView(drawerEntry(R.drawable.ic_restore, "Actualizar galería", false, this::refreshAll));
+        p.addView(drawerEntry(R.drawable.ic_settings, "Ajustes", false, () -> open(SETTINGS)));
+        sv.addView(p, -1, -2);
+        overlay.addView(sv, new FrameLayout.LayoutParams(dp(300), -1, Gravity.START));
+        drawer = overlay;
+        rootView.addView(overlay, -1, -1);
+    }
 
     // ---- Views ----
 
@@ -1889,6 +2012,7 @@ public class MainActivity extends Activity {
         actions.setGravity(Gravity.CENTER_VERTICAL);
         actions.setPadding(dp(8), 0, dp(8), 0);
         if (screen != NONE) actions.addView(icon(R.drawable.ic_back, this::back), dp(52), dp(52));
+        else if (allowed()) actions.addView(icon(R.drawable.ic_menu, this::openDrawer), dp(52), dp(52));
         actions.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
         if (allowed()) {
             if (screen == NONE) actions.addView(icon(R.drawable.ic_restore, this::refreshAll), dp(52), dp(52));

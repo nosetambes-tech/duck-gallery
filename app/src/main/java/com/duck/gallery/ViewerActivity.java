@@ -215,17 +215,21 @@ public class ViewerActivity extends Activity {
             child = true;
             startActivityForResult(new Intent(this, EditorActivity.class).putExtra("path", file.getPath()), 1);
         });
-        if (!Util.isVideo(file)) add("Clave", R.drawable.ic_lock, this::lockPhoto);
-        add("Enviar", R.drawable.ic_send, () -> Shares.ask(this, Collections.singletonList(file),
-                () -> Shares.send(this, Collections.singletonList(file))));
-        add("Mover", R.drawable.ic_move, () -> MovePicker.show(this, Collections.singletonList(file), dest -> {
-            if (Util.move(this, file, dest)) finish();
-            else Util.toast(this, "No se pudo mover");
-        }));
         add("Borrar", R.drawable.ic_trash, () -> Util.confirmTrash(this, Collections.singletonList(file), () -> {
             if (Util.delete(this, Collections.singletonList(file)) == 0) finish();
             else Util.toast(this, "No se pudo borrar");
         }));
+        add("Más", R.drawable.ic_more, () -> {
+            Ui.Menu m = new Ui.Menu(this).title("Más opciones");
+            m.add("Enviar", R.drawable.ic_send, () -> Shares.ask(this, Collections.singletonList(file),
+                    () -> Shares.send(this, Collections.singletonList(file))));
+            m.add("Mover", R.drawable.ic_move, () -> MovePicker.show(this, Collections.singletonList(file), dest -> {
+                if (Util.move(this, file, dest)) finish();
+                else Util.toast(this, "No se pudo mover");
+            }));
+            if (!Util.isVideo(file)) m.add("Poner clave", R.drawable.ic_lock, this::lockPhoto);
+            m.show();
+        });
     }
 
     private void lockPhoto() {
