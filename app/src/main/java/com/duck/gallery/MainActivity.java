@@ -1084,21 +1084,91 @@ public class MainActivity extends Activity {
         }
     }
 
+    private boolean menuExpanded;
+
+    /** Bottom bar from edge to edge: one scrolling row; swipe up for the full grid, swipe down to fold it or close. */
     private void menuSheet() {
-        Dialog sheet = new Dialog(this);
+        final Dialog sheet = new Dialog(this);
         sheet.requestWindowFeature(Window.FEATURE_NO_TITLE);
-        GridLayout grid = new GridLayout(this);
-        grid.setColumnCount(4);
-        grid.setBackground(round(Look.card(), 30));
-        grid.setPadding(dp(8), dp(16), dp(8), dp(8));
-        int width = getResources().getDisplayMetrics().widthPixels - dp(24);
-        fillMenu(grid, sheet, width);
-        sheet.setContentView(grid);
+        final int screenW = getResources().getDisplayMetrics().widthPixels;
+        final int slop = android.view.ViewConfiguration.get(this).getScaledTouchSlop();
+        final LinearLayout[] boxRef = new LinearLayout[1];
+        final FrameLayout content = new FrameLayout(this);
+        final Runnable[] render = new Runnable[1];
+
+        LinearLayout box = new LinearLayout(this) {
+            float downX, downY;
+            boolean dragging;
+            @Override public boolean onInterceptTouchEvent(MotionEvent e) {
+                switch (e.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN: downX = e.getX(); downY = e.getY(); dragging = false; break;
+                    case MotionEvent.ACTION_MOVE:
+                        if (!dragging && Math.abs(e.getY() - downY) > slop * 2 && Math.abs(e.getY() - downY) > Math.abs(e.getX() - downX) * 1.3f) dragging = true;
+                        break;
+                    default: break;
+                }
+                return dragging;
+            }
+            @Override public boolean onTouchEvent(MotionEvent e) {
+                if (e.getActionMasked() == MotionEvent.ACTION_UP || e.getActionMasked() == MotionEvent.ACTION_CANCEL) {
+                    float dy = e.getY() - downY;
+                    if (dragging && dy < -dp(36)) { if (!menuExpanded) { menuExpanded = true; render[0].run(); } }
+                    else if (dragging && dy > dp(36)) { if (menuExpanded) { menuExpanded = false; render[0].run(); } else sheet.dismiss(); }
+                    dragging = false;
+                }
+                return true;
+            }
+        };
+        boxRef[0] = box;
+        box.setOrientation(LinearLayout.VERTICAL);
+        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+        bg.setColor(Look.card());
+        float r = dp(28);
+        bg.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
+        box.setBackground(bg);
+        int nav = 0;
+        int rid = getResources().getIdentifier("navigation_bar_height", "dimen", "android");
+        if (rid > 0) nav = getResources().getDimensionPixelSize(rid);
+        box.setPadding(0, dp(8), 0, Math.max(nav, dp(8)));
+
+        View handle = new View(this);
+        handle.setBackground(round(0x66999999, 3));
+        LinearLayout.LayoutParams hl = new LinearLayout.LayoutParams(dp(40), dp(5));
+        hl.gravity = Gravity.CENTER_HORIZONTAL;
+        hl.bottomMargin = dp(8);
+        box.addView(handle, hl);
+        handle.setOnClickListener(v -> { menuExpanded = !menuExpanded; render[0].run(); });
+        box.addView(content, -1, -2);
+
+        render[0] = () -> {
+            android.transition.TransitionManager.beginDelayedTransition(box);
+            content.removeAllViews();
+            GridLayout grid = new GridLayout(this);
+            grid.setPadding(dp(8), dp(4), dp(8), dp(4));
+            if (menuExpanded) {
+                grid.setColumnCount(4);
+                fillMenu(grid, sheet, screenW);
+                content.addView(grid, -1, -2);
+            } else {
+                int itemW = (int) (screenW / 5.4f);
+                grid.setColumnCount(24);
+                fillMenu(grid, sheet, itemW * 4 + dp(16));
+                HorizontalScrollView hs = new HorizontalScrollView(this);
+                hs.setHorizontalScrollBarEnabled(false);
+                hs.addView(grid);
+                content.addView(hs, -1, -2);
+            }
+        };
+        menuExpanded = false;
+        render[0].run();
+        sheet.setContentView(box);
         Window w = sheet.getWindow();
         w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+        w.getDecorView().setPadding(0, 0, 0, 0);
         w.setGravity(Gravity.BOTTOM);
+        w.setWindowAnimations(android.R.style.Animation_InputMethod);
         sheet.show();
-        w.setLayout(width, -2);
+        w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
     }
 
     private void openCamera() {
