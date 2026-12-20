@@ -997,7 +997,7 @@ public class MainActivity extends Activity {
         });
     }
 
-    private static final int MUSIC = 96, DOCS = 95;
+    private static final int MUSIC = 96, DOCS = 95, READING = 93;
 
     private void fillMenu(GridLayout grid, Dialog sheet, int width) {
         grid.removeAllViews();
@@ -1010,6 +1010,7 @@ public class MainActivity extends Activity {
                 {"Notas", R.drawable.ic_note, NOTES},
                 {"Música", R.drawable.ic_music, MUSIC},
                 {"Documentos", R.drawable.ic_doc, DOCS},
+                {"Lectura", R.drawable.ic_book, READING},
                 {"Archivador", R.drawable.ic_archive, ARCHIVE},
                 {"Ajustes", R.drawable.ic_settings, SETTINGS}}));
         final List<Integer> order = new ArrayList<>();
@@ -1041,6 +1042,7 @@ public class MainActivity extends Activity {
                 else if (id == NOTES) startActivity(new Intent(this, NotesActivity.class));
                 else if (id == MUSIC) startActivity(new Intent(this, MusicActivity.class));
                 else if (id == DOCS) startActivity(new Intent(this, DocsActivity.class));
+                else if (id == READING) startActivity(new Intent(this, ReadingActivity.class));
                 else if (id == ARCHIVE) startActivity(new Intent(this, ArchiveActivity.class));
                 else open(id);
             });

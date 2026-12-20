@@ -1160,6 +1160,8 @@ public class ArchiveActivity extends Activity {
             query = "";
             reload();
             list.setSelection(0);
+        } else if (screen != TRASH && ReadLib.isBookName(f.getName())) {
+            ReadLib.openFile(this, f);
         } else if (screen != TRASH && Archives.isArchive(f)) {
             startActivity(new Intent(this, ArchiveViewActivity.class).putExtra("path", f.getPath()));
         } else open(f);

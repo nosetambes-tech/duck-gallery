@@ -565,6 +565,7 @@ public class DocsActivity extends Activity {
                 .add("Imprimir", R.drawable.ic_print, () -> exportThen(this::print))
                 .add("Esta página como imagen", R.drawable.ic_photos, this::pageAsImage)
                 .add("Enviar", R.drawable.ic_send, () -> exportThen(this::sharePdf))
+                .add("Leer en Lectura", R.drawable.ic_book, () -> ReadLib.openFile(this, doc))
                 .add("Información", R.drawable.ic_info, () -> new Dlg(this).setTitle(docName)
                         .setMessage(order.size() + " páginas\n" + size(doc.length()) + "\n\n" + doc.getPath()
                                 + "\n\nLas anotaciones y cambios de páginas se guardan en una copia nueva; el original no se toca.")

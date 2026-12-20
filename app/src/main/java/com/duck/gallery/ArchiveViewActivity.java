@@ -365,7 +365,9 @@ public class ArchiveViewActivity extends Activity {
     }
 
     private void show(File f) {
-        if (Archives.isArchive(f)) {
+        if (ReadLib.isBookName(f.getName())) {
+            ReadLib.openFile(this, f);
+        } else if (Archives.isArchive(f)) {
             startActivity(new Intent(this, ArchiveViewActivity.class).putExtra("path", f.getPath()));
         } else if (Util.isMedia(f)) {
             ViewerActivity.sequence = new ArrayList<>(Collections.singletonList(f));

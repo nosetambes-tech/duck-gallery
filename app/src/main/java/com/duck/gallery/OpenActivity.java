@@ -57,6 +57,9 @@ public class OpenActivity extends Activity {
         } else if (f != null && (type.startsWith("image/") || type.startsWith("video/") || Util.isMedia(f))) {
             ViewerActivity.sequence = f.getPath().startsWith(getCacheDir().getPath()) ? Collections.singletonList(f) : null;
             go = new Intent(this, ViewerActivity.class).putExtra("path", f.getPath());
+        } else if (f != null && (ReadLib.isBookName(n) || type.equals("application/epub+zip"))) {
+            ReadLib.openFile(this, f, this::finish);
+            return;
         } else if (f != null && n.matches(".*\\.(zip|rar|7z|tar|gz|tgz|xz|001)")) {
             go = new Intent(this, ArchiveViewActivity.class).putExtra("path", f.getPath());
         } else if (type.contains("pdf") || type.startsWith("text/") || n.endsWith(".pdf") || n.matches(".*\\.(txt|md|csv|json|xml|html|log)")) {
