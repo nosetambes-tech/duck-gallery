@@ -27,7 +27,7 @@
         <activity android:name=".ReaderActivity" android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout" android:launchMode="singleTop"/>
         <activity android:name=".PageReaderActivity" android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout" android:launchMode="singleTop"/>
         <activity android:name=".ReadStatsActivity"/>
-        <activity android:name=".BluetoothActivity" android:theme="@android:style/Theme.Translucent.NoTitleBar"/>
+        <activity android:name=".BluetoothActivity"/>
         <activity android:name=".VaultActivity"
             android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout"
             android:windowSoftInputMode="adjustResize"/>
@@ -51,7 +51,7 @@
             </intent-filter>
         </activity>
         <activity android:name=".OpenActivity" android:exported="true" android:label="Archivitos"
-            android:theme="@android:style/Theme.Translucent.NoTitleBar" android:excludeFromRecents="true">
+            android:excludeFromRecents="true">
             <intent-filter>
                 <action android:name="android.intent.action.VIEW"/>
                 <category android:name="android.intent.category.DEFAULT"/>
