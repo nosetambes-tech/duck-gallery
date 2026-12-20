@@ -272,7 +272,7 @@ public class VaultActivity extends Activity {
         LinearLayout head = new LinearLayout(this);
         head.setGravity(Gravity.CENTER_VERTICAL);
         head.setPadding(dp(8), dp(4), dp(8), dp(4));
-        head.addView(Ui.icon(this, R.drawable.ic_back, this::finish), dp(52), dp(52));
+        head.addView(Ui.icon(this, R.drawable.ic_menu, this::drawer), dp(52), dp(52));
         title = Ui.text(this, "Bóveda", 22, Look.text(), Gravity.START);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         head.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
@@ -532,6 +532,32 @@ public class VaultActivity extends Activity {
 
     // ---- Menus ----
 
+    private final SideDrawer drawer = new SideDrawer(this);
+
+    private void importPick() {
+        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+                .putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"image/*", "video/*"})
+                .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+        internal = true;
+        startActivityForResult(pick, IMPORT);
+    }
+
+    private void drawer() {
+        int trash = Vault.list(true).size();
+        drawer.open("Bóveda", d -> {
+            d.entry(R.drawable.ic_photos, "Todo", album == null && !trashMode, () -> { trashMode = false; album = null; reload(); });
+            d.entry(R.drawable.ic_trash, "Papelera" + (trash > 0 ? " (" + trash + ")" : ""), trashMode, () -> { trashMode = true; album = null; reload(); });
+            d.section("Crear y añadir");
+            d.entry(R.drawable.ic_download, "Importar fotos y videos", false, this::importPick);
+            d.entry(R.drawable.ic_add, "Nuevo álbum privado", false, this::newAlbum);
+            d.entry(R.drawable.ic_check, "Seleccionar", false, () -> { selecting = true; refreshContent(); });
+            d.section("Protección");
+            d.entry(R.drawable.ic_lock, "Seguridad", false, this::security);
+            d.entry(R.drawable.ic_lock, "Bloquear ahora", false, () -> { Vault.lock(); finish(); });
+        });
+    }
+
     private void menu() {
         int trash = Vault.list(true).size();
         String[] names = {"Seleccionar", "Importar fotos y videos", "Nuevo álbum privado",
@@ -681,7 +707,8 @@ public class VaultActivity extends Activity {
     }
 
     @Override public void onBackPressed() {
-        if (selecting) { selecting = false; picked.clear(); refreshContent(); }
+        if (drawer.isOpen()) drawer.close();
+        else if (selecting) { selecting = false; picked.clear(); refreshContent(); }
         else if (trashMode) { trashMode = false; reload(); }
         else super.onBackPressed();
     }

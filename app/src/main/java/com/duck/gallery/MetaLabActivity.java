@@ -36,13 +36,22 @@ public class MetaLabActivity extends Activity {
         page.setOrientation(LinearLayout.VERTICAL);
         page.setFitsSystemWindows(true);
         page.setBackgroundColor(Look.background());
+        LinearLayout hd = new LinearLayout(this);
+        hd.setGravity(Gravity.CENTER_VERTICAL);
+        hd.setPadding(Ui.dp(this, 4), Ui.dp(this, 4), Ui.dp(this, 4), 0);
+        hd.addView(Ui.icon(this, R.drawable.ic_menu, this::drawer), Ui.dp(this, 48), Ui.dp(this, 48));
+        TextView ht = Ui.text(this, "Privacidad", 20, Look.text(), Gravity.START);
+        ht.setTypeface(Typeface.DEFAULT_BOLD);
+        ht.setPadding(Ui.dp(this, 6), 0, 0, 0);
+        hd.addView(ht);
+        page.addView(hd);
         scroll = new ScrollView(this);
         body = new LinearLayout(this);
         body.setOrientation(LinearLayout.VERTICAL);
         int p = Ui.dp(this, 18);
         body.setPadding(p, p, p, p * 2);
         scroll.addView(body, -1, -2);
-        page.addView(scroll, -1, -1);
+        page.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         setContentView(page);
         String path = getIntent().getStringExtra("path");
         if (path != null && new File(path).isFile()) analyze(new File(path)); else home();
@@ -51,7 +60,29 @@ public class MetaLabActivity extends Activity {
     // ---------- navigation ----------
     private void go(Runnable screen) { back.push(screen); body.removeAllViews(); screen.run(); scroll.scrollTo(0, 0); }
 
+    private final SideDrawer drawer = new SideDrawer(this);
+
+    private void pickFile() {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
+        i.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"image/*", "video/*"});
+        startActivityForResult(i, PICK);
+    }
+
+    private void drawer() {
+        drawer.open("Privacidad", d -> {
+            d.entry(R.drawable.ic_info, "Inicio", false, () -> { back.clear(); home(); });
+            d.section("Analizar y limpiar");
+            d.entry(R.drawable.ic_photos, "Analizar una foto o video", false, this::pickFile);
+            d.entry(R.drawable.ic_archive, "Limpieza masiva", false, () -> go(this::batchScreen));
+            d.entry(R.drawable.ic_search, "Detector de rastros", false, () -> go(this::tracesScreen));
+            d.section("Control");
+            d.entry(R.drawable.ic_tune, "Automatización", false, () -> go(this::rulesScreen));
+            d.entry(R.drawable.ic_history, "Historial", false, () -> go(this::historyScreen));
+        });
+    }
+
     @Override public void onBackPressed() {
+        if (drawer.isOpen()) { drawer.close(); return; }
         if (back.size() > 1) { back.pop(); Runnable r = back.pop(); go(r); } else finish();
     }
 

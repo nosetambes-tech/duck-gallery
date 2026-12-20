@@ -48,7 +48,7 @@ public class ReadingActivity extends Activity {
         LinearLayout head = new LinearLayout(this);
         head.setGravity(Gravity.CENTER_VERTICAL);
         head.setPadding(dp(4), dp(4), dp(4), 0);
-        head.addView(Ui.icon(this, R.drawable.ic_back, this::finish), dp(48), dp(48));
+        head.addView(Ui.icon(this, R.drawable.ic_menu, this::drawer), dp(48), dp(48));
         TextView t = Ui.text(this, "Lectura", 24, Look.text(), Gravity.START | Gravity.CENTER_VERTICAL);
         t.setTypeface(Typeface.DEFAULT_BOLD);
         head.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
@@ -115,6 +115,7 @@ public class ReadingActivity extends Activity {
     @Override protected void onDestroy() { super.onDestroy(); pool.shutdownNow(); covers.evictAll(); }
 
     @Override public void onBackPressed() {
+        if (drawer.isOpen()) { drawer.close(); return; }
         if (searchBar.getVisibility() == View.VISIBLE) { search.setText(""); searchBar.setVisibility(View.GONE); } else super.onBackPressed();
     }
 
@@ -285,6 +286,41 @@ public class ReadingActivity extends Activity {
     }
 
     // ---------- menus ----------
+    private final SideDrawer drawer = new SideDrawer(this);
+
+    private void setFilter(String key) {
+        filter = key;
+        ReadPrefs.p(this).edit().putString("libFilter", key).apply();
+        refresh();
+    }
+
+    private void drawer() {
+        drawer.open("Lectura", d -> {
+            d.entry(R.drawable.ic_book, "Todos los libros", filter.equals("all"), () -> setFilter("all"));
+            d.entry(R.drawable.ic_recent, "Recientes", filter.equals("recent"), () -> setFilter("recent"));
+            d.entry(R.drawable.ic_bookmark, "Leyendo", filter.equals("reading"), () -> setFilter("reading"));
+            d.entry(R.drawable.ic_heart, "Favoritos", filter.equals("fav"), () -> setFilter("fav"));
+            d.entry(R.drawable.ic_check, "Terminados", filter.equals("done"), () -> setFilter("done"));
+            Set<String> present = new LinkedHashSet<>();
+            for (ReadLib.Rec r : ReadLib.all()) present.add(ReadLib.category(r.format));
+            boolean any = false;
+            for (String c : ReadLib.CATEGORIES) if (present.contains(c)) {
+                if (!any) { d.section("Categorías"); any = true; }
+                d.entry(R.drawable.ic_doc, c, filter.equals("cat:" + c), () -> setFilter("cat:" + c));
+            }
+            List<String> cols = new ArrayList<>(ReadLib.collections(this));
+            if (!cols.isEmpty()) d.section("Colecciones");
+            for (String c : cols) d.entry(R.drawable.ic_list, c, filter.equals("col:" + c), () -> setFilter("col:" + c));
+            d.section("Biblioteca");
+            d.entry(R.drawable.ic_download, "Importar libros…", false, this::importBooks);
+            d.entry(R.drawable.ic_search, "Buscar libros en el teléfono", false, this::scanDialog);
+            d.entry(R.drawable.ic_add, "Nueva colección", false, () -> newCollection(null));
+            d.entry(R.drawable.ic_folder, "Administrar colecciones", false, this::manageCollections);
+            d.entry(R.drawable.ic_sort, "Ordenar por…", false, this::sortDialog);
+            d.entry(R.drawable.ic_usage, "Estadísticas", false, () -> startActivity(new Intent(this, ReadStatsActivity.class)));
+        });
+    }
+
     private void menu() {
         new Ui.Menu(this).title("Biblioteca")
                 .add("Importar libros…", R.drawable.ic_download, this::importBooks)

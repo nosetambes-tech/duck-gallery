@@ -790,8 +790,10 @@ public class ArchiveActivity extends Activity {
         box.setOrientation(LinearLayout.VERTICAL);
         LinearLayout top = new LinearLayout(this);
         top.setGravity(Gravity.CENTER_VERTICAL);
-        top.setPadding(dp(24), dp(40), dp(12), dp(8));
+        top.setPadding(dp(12), dp(40), dp(12), dp(8));
+        top.addView(Ui.icon(this, R.drawable.ic_menu, this::drawer), dp(52), dp(52));
         TextView t = Ui.text(this, "Categoría", 38, Look.text(), Gravity.START);
+        t.setPadding(dp(8), 0, 0, 0);
         top.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
         top.addView(Ui.icon(this, R.drawable.ic_restore, () -> {
             startScan(true);
@@ -814,6 +816,28 @@ public class ArchiveActivity extends Activity {
         sp.setMargins(dp(16), dp(6), dp(16), dp(10));
         box.addView(search, sp);
         return box;
+    }
+
+    private final SideDrawer drawer = new SideDrawer(this);
+
+    private void drawer() {
+        drawer.open("Archivador", d -> {
+            d.entry(R.drawable.ic_folder, "Categorías", screen == HOME, () -> go(HOME, ROOT, 0));
+            d.entry(R.drawable.ic_recent, "Recientes", screen == RECENT, () -> go(RECENT, ROOT, 0));
+            d.entry(R.drawable.ic_heart, "Favoritos", screen == FAV, () -> go(FAV, ROOT, 0));
+            d.entry(R.drawable.ic_storage, "Almacenamiento interno", screen == FOLDER, () -> go(FOLDER, ROOT, 0));
+            d.section("Tipos de archivo");
+            for (int c = 0; c < CAT_NAMES.length; c++) {
+                final int cc = c;
+                d.entry(CAT_ICONS[c], CAT_NAMES[c], (screen == CATEGORY && cat == c) || (c == APP && screen == APPS),
+                        () -> { if (cc == APP) go(APPS, ROOT, 0); else go(CATEGORY, ROOT, cc); });
+            }
+            d.section("Herramientas");
+            d.entry(R.drawable.ic_search, "Buscar archivos", false, () -> Util.ask(this, "Buscar", "", q -> { query = q; go(SEARCH, ROOT, 0); query = q; reload(); }));
+            d.entry(R.drawable.ic_usage, "Análisis de almacenamiento", screen == ANALYSIS, () -> go(ANALYSIS, ROOT, 0));
+            d.entry(R.drawable.ic_trash, "Papelera de reciclaje", screen == TRASH, () -> go(TRASH, ROOT, 0));
+            d.entry(R.drawable.ic_restore, "Actualizar lista", false, () -> { startScan(true); Util.toast(this, "Actualizando…"); });
+        });
     }
 
     private void homeMenu() {
@@ -1545,6 +1569,7 @@ public class ArchiveActivity extends Activity {
     // ---- Navigation ----
 
     private void back() {
+        if (drawer.isOpen()) { drawer.close(); return; }
         if (selecting) { selecting = false; picked.clear(); reload(); }
         else if (screen == SEARCH) go(HOME, ROOT, 0);
         else if (!query.isEmpty()) { query = ""; reload(); }

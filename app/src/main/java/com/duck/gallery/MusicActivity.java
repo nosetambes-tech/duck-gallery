@@ -91,7 +91,7 @@ public class MusicActivity extends Activity implements MusicService.Listener {
         LinearLayout top = new LinearLayout(this);
         top.setGravity(Gravity.CENTER_VERTICAL);
         top.setPadding(dp(8), dp(20), dp(8), 0);
-        top.addView(Ui.icon(this, R.drawable.ic_back, this::back), dp(48), dp(48));
+        top.addView(Ui.icon(this, R.drawable.ic_menu, this::drawer), dp(48), dp(48));
         headTitle = Ui.text(this, "Música", 24, Look.text(), Gravity.START);
         headTitle.setTypeface(Typeface.DEFAULT_BOLD);
         headTitle.setMaxLines(1);
@@ -471,6 +471,30 @@ public class MusicActivity extends Activity implements MusicService.Listener {
             m.add(n[i], R.drawable.ic_sort, sortKey() == i, () -> { prefs.edit().putInt("sort", k).apply(); rebuild(); });
         }
         m.show();
+    }
+
+    private final SideDrawer drawer = new SideDrawer(this);
+
+    private void drawer() {
+        String[] names = {"Canciones", "Álbumes", "Artistas", "Favoritas", "Listas"};
+        int[] icons = {R.drawable.ic_music, R.drawable.ic_folder, R.drawable.ic_heart, R.drawable.ic_heart, R.drawable.ic_list};
+        icons[1] = R.drawable.ic_archive;
+        icons[2] = R.drawable.ic_usage;
+        drawer.open("Música", d -> {
+            for (int i = 0; i < names.length; i++) {
+                final int k = i;
+                d.entry(icons[i], names[i], tab == i && drillKind == null, () -> { tab = k; drillKind = null; drillName = null; rebuild(); });
+            }
+            d.section("Reproducción");
+            d.entry(R.drawable.ic_queue, "Cola de reproducción", false, this::queueDialog);
+            d.entry(R.drawable.ic_tune, "Ecualizador", false, this::equalizerDialog);
+            d.entry(R.drawable.ic_timer, "Temporizador", false, this::timerDialog);
+            d.entry(R.drawable.ic_speed, "Velocidad", false, this::speedDialog);
+            d.section("Biblioteca");
+            d.entry(R.drawable.ic_search, "Buscar música", false, () -> Util.ask(this, "Buscar música", query, s -> { query = s; rebuild(); }));
+            d.entry(R.drawable.ic_sort, "Ordenar por…", false, this::sortMenu);
+            d.entry(R.drawable.ic_restore, "Actualizar biblioteca", false, () -> { loadLibrary(); Util.toast(this, "Buscando música…"); });
+        });
     }
 
     private void moreMenu() {
@@ -1027,6 +1051,7 @@ public class MusicActivity extends Activity implements MusicService.Listener {
     // ---- Back ----
 
     private void back() {
+        if (drawer.isOpen()) { drawer.close(); return; }
         if (player != null && player.getVisibility() == View.VISIBLE) { player.setVisibility(View.GONE); changed(); }
         else if (drillKind != null) { drillKind = null; drillName = null; rebuild(); }
         else if (!query.isEmpty()) { query = ""; rebuild(); }
