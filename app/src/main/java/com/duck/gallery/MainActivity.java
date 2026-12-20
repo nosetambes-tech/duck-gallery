@@ -1092,9 +1092,10 @@ public class MainActivity extends Activity {
         LinearLayout box = new LinearLayout(this);
         android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
         bg.setColor(Look.card());
-        float r = dp(28);
-        bg.setCornerRadii(new float[]{r, r, 0, 0, 0, 0, r, r});
+        bg.setCornerRadius(dp(34));
         box.setBackground(bg);
+        FrameLayout outer = new FrameLayout(this);
+        outer.setPadding(0, dp(6), dp(14), dp(14));
         GridLayout grid = new GridLayout(this);
         grid.setColumnCount(1);
         grid.setPadding(dp(4), dp(12), dp(4), dp(12));
@@ -1104,20 +1105,22 @@ public class MainActivity extends Activity {
         sv.setOverScrollMode(View.OVER_SCROLL_ALWAYS);
         sv.addView(grid);
         box.addView(sv, -1, -1);
-        sheet.setContentView(box);
+        outer.addView(box, -1, -1);
+        sheet.setContentView(outer);
         Window w = sheet.getWindow();
         w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
         w.getDecorView().setPadding(0, 0, 0, 0);
         w.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
         w.setWindowAnimations(R.style.SideMenuAnim);
         sheet.show();
-        w.setLayout(itemW + dp(8), ViewGroup.LayoutParams.MATCH_PARENT);
+        w.setLayout(itemW + dp(8) + dp(14), ViewGroup.LayoutParams.MATCH_PARENT);
         // the options appear one after another
         for (int i = 0; i < grid.getChildCount(); i++) {
             View c = grid.getChildAt(i);
+            int fromBottom = grid.getChildCount() - 1 - i;
             c.setAlpha(0f);
-            c.setTranslationX(dp(36));
-            c.animate().alpha(1f).translationX(0).setStartDelay(120 + i * 35L).setDuration(220).start();
+            c.setTranslationY(dp(46));
+            c.animate().alpha(1f).translationY(0).setStartDelay(140 + fromBottom * 45L).setDuration(260).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
         }
     }
 
