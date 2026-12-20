@@ -220,6 +220,8 @@ public class ArchiveActivity extends Activity {
         busy.setVisibility(View.GONE);
         stage.addView(busy, -1, -1);
         setContentView(stage);
+        String openDir = state == null ? getIntent().getStringExtra("open") : null;
+        if (openDir != null && new File(openDir).isDirectory()) { screen = FOLDER; dir = new File(openDir); }
         reload();
     }
 

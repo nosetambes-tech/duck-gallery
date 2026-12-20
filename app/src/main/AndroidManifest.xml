@@ -27,6 +27,7 @@
         <activity android:name=".ReaderActivity" android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout" android:launchMode="singleTop"/>
         <activity android:name=".PageReaderActivity" android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout" android:launchMode="singleTop"/>
         <activity android:name=".ReadStatsActivity"/>
+        <activity android:name=".BluetoothActivity" android:theme="@android:style/Theme.Translucent.NoTitleBar"/>
         <activity android:name=".VaultActivity"
             android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout"
             android:windowSoftInputMode="adjustResize"/>
