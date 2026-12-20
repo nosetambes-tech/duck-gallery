@@ -233,6 +233,7 @@ public class ViewerActivity extends Activity {
             Ui.Menu m = new Ui.Menu(this).title("Más opciones");
             m.add("Enviar", R.drawable.ic_send, () -> Shares.ask(this, Collections.singletonList(file),
                     () -> Shares.send(this, Collections.singletonList(file))));
+            m.add("Enviar por Bluetooth", R.drawable.ic_bluetooth, () -> BtHub.sendFiles(this, Collections.singletonList(file)));
             m.add("Mover", R.drawable.ic_move, () -> MovePicker.show(this, Collections.singletonList(file), dest -> {
                 if (Util.move(this, file, dest)) finish();
                 else Util.toast(this, "No se pudo mover");

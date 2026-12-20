@@ -1573,6 +1573,10 @@ public class MainActivity extends Activity {
         boolean folders = false;
         for (File f : selected) if (f.isDirectory()) folders = true;
         if (!folders) action("Enviar", R.drawable.ic_send, this::share);
+        if (!folders) action("Bluetooth", R.drawable.ic_bluetooth, () -> {
+            for (File f : selected) if (PhotoLock.is(f)) { Util.toast(this, "Las fotos con clave no se pueden enviar. Quítales la clave primero."); return; }
+            BtHub.sendFiles(this, new ArrayList<>(selected));
+        });
         action("Mover", R.drawable.ic_move, () -> MovePicker.show(this, selected, dest -> {
             int failed = 0;
             for (File f : selected) if (!Util.move(this, f, dest)) failed++;

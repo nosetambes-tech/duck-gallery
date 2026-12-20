@@ -1083,6 +1083,7 @@ public class NotesActivity extends Activity {
         m.line();
         m.add("Exportar", R.drawable.ic_download, this::export);
         m.add("Compartir", R.drawable.ic_send, this::share);
+        m.add("Enviar por Bluetooth", R.drawable.ic_bluetooth, this::shareBluetooth);
         m.show();
     }
 
@@ -1490,7 +1491,29 @@ public class NotesActivity extends Activity {
         showList();
     }
 
+    /** Writes the note as a .txt and opens the Bluetooth screen with it. */
+    private void shareBluetooth() {
+        String t = noteText();
+        if (t == null) { Util.toast(this, "La nota está vacía"); return; }
+        String title = titleEt.getText().toString().trim().replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", "_");
+        if (title.isEmpty()) title = "Nota";
+        if (title.length() > 60) title = title.substring(0, 60);
+        File dir = new File(getCacheDir(), "bt");
+        dir.mkdirs();
+        File f = new File(dir, title + ".txt");
+        try (java.io.OutputStream o = new java.io.FileOutputStream(f)) { o.write(t.getBytes(java.nio.charset.StandardCharsets.UTF_8)); }
+        catch (java.io.IOException e) { Util.toast(this, "No se pudo preparar la nota"); return; }
+        BtHub.sendFiles(this, java.util.Collections.singletonList(f));
+    }
+
     private void share() {
+        String t = noteText();
+        if (t == null) return;
+        Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, t);
+        startActivity(Intent.createChooser(send, "Enviar"));
+    }
+
+    private String noteText() {
         String t = plain();
         if (checklist) {
             StringBuilder b = new StringBuilder();
@@ -1500,9 +1523,7 @@ public class NotesActivity extends Activity {
         }
         String title = titleEt.getText().toString().trim();
         if (!title.isEmpty()) t = title + "\n\n" + t;
-        if (t.trim().isEmpty()) return;
-        Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, t);
-        startActivity(Intent.createChooser(send, "Enviar"));
+        return t.trim().isEmpty() ? null : t;
     }
 
     @Override public void onBackPressed() {

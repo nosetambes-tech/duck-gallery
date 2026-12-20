@@ -1330,6 +1330,7 @@ public class ArchiveActivity extends Activity {
         boolean files = true;
         for (File f : picked) if (f.isDirectory()) files = false;
         if (files) action("Enviar", R.drawable.ic_send, this::share);
+        action("Bluetooth", R.drawable.ic_bluetooth, () -> BtHub.sendFiles(this, new ArrayList<>(picked)));
         action("Mover", R.drawable.ic_move, this::move);
         if (picked.size() == 1) action("Renombrar", R.drawable.ic_edit, this::rename);
         action("Borrar", R.drawable.ic_trash, this::delete);

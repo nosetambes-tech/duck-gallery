@@ -651,6 +651,7 @@ public class MusicActivity extends Activity implements MusicService.Listener {
                             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                     startActivity(Intent.createChooser(send, "Enviar"));
                 })
+                .add("Enviar por Bluetooth", R.drawable.ic_bluetooth, () -> { if (s.path != null) BtHub.sendFiles(this, java.util.Collections.singletonList(new File(s.path))); })
                 .add("Detalles", R.drawable.ic_info, () -> new Dlg(this).setTitle(s.title)
                         .setMessage("Artista: " + s.artist + "\nÁlbum: " + s.album + "\nDuración: " + time((int) s.duration) + "\n\n" + s.path)
                         .setPositiveButton("Cerrar", null).show())
