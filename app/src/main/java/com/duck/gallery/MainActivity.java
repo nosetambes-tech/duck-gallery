@@ -1084,58 +1084,41 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** Bottom panel from edge to edge; the options scroll up and down inside it. Drag the handle down to close. */
+    /** Tall menu on the right edge: one column that scrolls up and down, slides in and lists its options one by one. */
     private void menuSheet() {
         final Dialog sheet = new Dialog(this);
         sheet.requestWindowFeature(Window.FEATURE_NO_TITLE);
-        final int screenW = getResources().getDisplayMetrics().widthPixels;
-        final int screenH = getResources().getDisplayMetrics().heightPixels;
+        final int itemW = dp(86);
         LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
         android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
         bg.setColor(Look.card());
         float r = dp(28);
-        bg.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
+        bg.setCornerRadii(new float[]{r, r, 0, 0, 0, 0, r, r});
         box.setBackground(bg);
-        int nav = 0;
-        int rid = getResources().getIdentifier("navigation_bar_height", "dimen", "android");
-        if (rid > 0) nav = getResources().getDimensionPixelSize(rid);
-        box.setPadding(0, 0, 0, Math.max(nav, dp(8)));
-
-        FrameLayout handleArea = new FrameLayout(this);
-        View handle = new View(this);
-        handle.setBackground(round(0x66999999, 3));
-        handleArea.addView(handle, new FrameLayout.LayoutParams(dp(40), dp(5), Gravity.CENTER));
-        final float[] down = {0};
-        handleArea.setOnTouchListener((v, e) -> {
-            if (e.getActionMasked() == MotionEvent.ACTION_DOWN) down[0] = e.getRawY();
-            else if (e.getActionMasked() == MotionEvent.ACTION_UP && e.getRawY() - down[0] > dp(30)) sheet.dismiss();
-            else if (e.getActionMasked() == MotionEvent.ACTION_UP && Math.abs(e.getRawY() - down[0]) < dp(8)) sheet.dismiss();
-            return true;
-        });
-        box.addView(handleArea, -1, dp(26));
-
         GridLayout grid = new GridLayout(this);
-        grid.setColumnCount(4);
-        grid.setPadding(dp(8), dp(2), dp(8), dp(8));
-        fillMenu(grid, sheet, screenW);
-        ScrollView sv = new ScrollView(this) {
-            @Override protected void onMeasure(int wSpec, int hSpec) {
-                super.onMeasure(wSpec, MeasureSpec.makeMeasureSpec(Math.min(MeasureSpec.getSize(hSpec), (int) (dp(96) * 2.6f)), MeasureSpec.AT_MOST));
-            }
-        };
+        grid.setColumnCount(1);
+        grid.setPadding(dp(4), dp(12), dp(4), dp(12));
+        fillMenu(grid, sheet, itemW * 4 + dp(16));
+        ScrollView sv = new ScrollView(this);
         sv.setVerticalScrollBarEnabled(false);
-        sv.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        sv.setOverScrollMode(View.OVER_SCROLL_ALWAYS);
         sv.addView(grid);
-        box.addView(sv, -1, -2);
-
+        box.addView(sv, -1, -1);
         sheet.setContentView(box);
         Window w = sheet.getWindow();
         w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
         w.getDecorView().setPadding(0, 0, 0, 0);
-        w.setGravity(Gravity.BOTTOM);
+        w.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+        w.setWindowAnimations(R.style.SideMenuAnim);
         sheet.show();
-        w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        w.setLayout(itemW + dp(8), ViewGroup.LayoutParams.MATCH_PARENT);
+        // the options appear one after another
+        for (int i = 0; i < grid.getChildCount(); i++) {
+            View c = grid.getChildAt(i);
+            c.setAlpha(0f);
+            c.setTranslationX(dp(36));
+            c.animate().alpha(1f).translationX(0).setStartDelay(120 + i * 35L).setDuration(220).start();
+        }
     }
 
     private void openCamera() {

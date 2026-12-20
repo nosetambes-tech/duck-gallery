@@ -45,4 +45,8 @@
 <style name="RoundLight5" parent="RoundLight"><item name="android:colorAccent">#0B857E</item></style>
 <style name="AccDark5"><item name="android:colorAccent">#10A8A0</item><item name="android:alertDialogTheme">@style/RoundDark5</item></style>
 <style name="AccLight5"><item name="android:colorAccent">#0B857E</item><item name="android:alertDialogTheme">@style/RoundLight5</item></style>
+<style name="SideMenuAnim">
+        <item name="android:windowEnterAnimation">@anim/side_in</item>
+        <item name="android:windowExitAnimation">@anim/side_out</item>
+    </style>
 </resources>
