@@ -97,13 +97,53 @@ final class Util {
         } else out.add(f);
     }
 
+    /** Deletes a file or folder; clears the read-only flag and retries when the first try fails. */
+    static boolean forceDelete(File f) {
+        if (f.isDirectory()) {
+            File[] all = f.listFiles();
+            if (all != null) for (File c : all) forceDelete(c);
+        }
+        if (f.delete() || !f.exists()) return true;
+        f.setWritable(true, false);
+        File p = f.getParentFile();
+        if (p != null) p.setWritable(true, false);
+        return f.delete() || !f.exists();
+    }
+
+    private static boolean copyTree(File from, File to) {
+        try {
+            if (from.isDirectory()) {
+                if (!to.exists() && !to.mkdirs()) return false;
+                File[] all = from.listFiles();
+                if (all != null) for (File c : all) if (!copyTree(c, new File(to, c.getName()))) return false;
+                return true;
+            }
+            try (InputStream in = new FileInputStream(from); OutputStream out = new FileOutputStream(to)) {
+                byte[] b = new byte[1 << 16];
+                int n;
+                while ((n = in.read(b)) > 0) out.write(b, 0, n);
+            }
+            to.setLastModified(from.lastModified());
+            return true;
+        } catch (IOException | RuntimeException e) { return false; }
+    }
+
+    /** Rename, or copy then delete when the rename fails (another storage volume, for example). */
+    static boolean rename(File src, File target) {
+        if (src.renameTo(target)) return true;
+        if (!src.exists() || target.exists()) return false;
+        if (copyTree(src, target) && forceDelete(src)) return true;
+        forceDelete(target); // do not leave a half copy behind
+        return false;
+    }
+
     static boolean move(Context c, File src, File destDir) {
         if (destDir.equals(src.getParentFile())) return true;
         if (src.isDirectory() && (destDir.getAbsolutePath() + "/").startsWith(src.getAbsolutePath() + "/")) return false;
         List<File> old = new ArrayList<>();
         collect(src, old);
         File target = unique(destDir, src.getName());
-        if (!src.renameTo(target)) return false;
+        if (!rename(src, target)) return false;
         List<File> changed = new ArrayList<>(old);
         collect(target, changed);
         scan(c, changed.toArray(new File[0]));

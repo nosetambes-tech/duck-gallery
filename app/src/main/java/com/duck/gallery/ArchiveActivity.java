@@ -1483,7 +1483,8 @@ public class ArchiveActivity extends Activity {
         Runnable go = () -> {
             int failed = files.isEmpty() ? 0 : Store.trash(this, files);
             for (File d : dirs) deleteAll(d);
-            if (failed > 0) Util.toast(this, "No se pudieron borrar: " + failed);
+            for (File d : dirs) if (d.exists()) failed++;
+            if (failed > 0) Util.toast(this, "No se pudieron borrar: " + failed + ". Android protege esas carpetas (sistema o datos de otras apps).");
             done();
         };
         if (dirs.isEmpty()) Util.confirmTrash(this, files, "papelera de reciclaje", go);
@@ -1493,8 +1494,8 @@ public class ArchiveActivity extends Activity {
     private void deleteAll(File f) {
         File[] all = f.listFiles();
         if (all != null) for (File c : all) deleteAll(c);
-        f.delete();
-        if (f.isFile()) Util.scan(this, f);
+        Util.forceDelete(f);
+        if (!f.isDirectory()) Util.scan(this, f);
     }
 
     private void share() {
@@ -1559,7 +1560,7 @@ public class ArchiveActivity extends Activity {
                 .setPositiveButton("Mover aquí", (d, w) -> {
                     int failed = 0;
                     for (File f : picked) if (!Util.move(this, f, cur)) failed++;
-                    if (failed > 0) Util.toast(this, "No se pudieron mover: " + failed);
+                    if (failed > 0) Util.toast(this, "No se pudieron mover: " + failed + ". Android protege esas carpetas (sistema o datos de otras apps).");
                     done();
                 })
                 .setNeutralButton("Nueva carpeta", (d, w) -> newFolder(cur, () -> chooseFolder(cur, base)))

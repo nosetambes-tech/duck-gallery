@@ -73,7 +73,7 @@ final class Store {
         long now = System.currentTimeMillis();
         for (File f : files) {
             File target = Util.unique(TRASH, now + "_" + f.getName());
-            if (f.renameTo(target)) {
+            if (Util.rename(f, target)) {
                 origins.setProperty(target.getName(), f.getPath());
                 gone.add(f);
             } else failed++;
@@ -92,7 +92,7 @@ final class Store {
                     : new File(Util.ALBUMS, f.getName().substring(f.getName().indexOf('_') + 1));
             old.getParentFile().mkdirs();
             File target = Util.unique(old.getParentFile(), old.getName());
-            if (f.renameTo(target)) {
+            if (Util.rename(f, target)) {
                 origins.remove(f.getName());
                 back.add(target);
             }
