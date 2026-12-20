@@ -999,8 +999,11 @@ public class MainActivity extends Activity {
 
     private static final int MUSIC = 96, DOCS = 95, READING = 93;
 
+    private GridLayout menuPinned; // holds the Settings entry, which stays still
+
     private void fillMenu(GridLayout grid, Dialog sheet, int width) {
         grid.removeAllViews();
+        if (menuPinned != null) menuPinned.removeAllViews();
         List<Object[]> entries = new ArrayList<>(Arrays.asList(new Object[][]{
                 {"Videos", R.drawable.ic_video, VIDEOS},
                 {"Favoritos", R.drawable.ic_heart, FAVORITES},
@@ -1080,7 +1083,11 @@ public class MainActivity extends Activity {
                 }
                 return true;
             });
-            grid.addView(item, new ViewGroup.LayoutParams((width - dp(16)) / 4, -2));
+            if (menuPinned != null && (Integer) e[2] == SETTINGS) {
+                item.setOnLongClickListener(null);
+                item.setOnDragListener(null);
+                menuPinned.addView(item, new ViewGroup.LayoutParams((width - dp(16)) / 4, -2));
+            } else grid.addView(item, new ViewGroup.LayoutParams((width - dp(16)) / 4, -2));
         }
     }
 
@@ -1088,14 +1095,17 @@ public class MainActivity extends Activity {
     private void menuSheet() {
         final Dialog sheet = new Dialog(this);
         sheet.requestWindowFeature(Window.FEATURE_NO_TITLE);
-        final int itemW = dp(86);
+        final int itemW = dp(78);
+        menuPinned = new GridLayout(this);
+        menuPinned.setColumnCount(1);
+        menuPinned.setPadding(dp(4), 0, dp(4), dp(8));
         LinearLayout box = new LinearLayout(this);
         android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
         bg.setColor(Look.card());
         bg.setCornerRadius(dp(34));
         box.setBackground(bg);
         FrameLayout outer = new FrameLayout(this);
-        outer.setPadding(0, dp(6), dp(14), dp(14));
+        outer.setPadding(0, dp(30), dp(14), dp(14));
         GridLayout grid = new GridLayout(this);
         grid.setColumnCount(1);
         grid.setPadding(dp(4), dp(12), dp(4), dp(12));
@@ -1104,7 +1114,14 @@ public class MainActivity extends Activity {
         sv.setVerticalScrollBarEnabled(false);
         sv.setOverScrollMode(View.OVER_SCROLL_ALWAYS);
         sv.addView(grid);
-        box.addView(sv, -1, -1);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
+        View sep = new View(this);
+        sep.setBackgroundColor(0x22999999);
+        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-1, dp(1));
+        sl.setMargins(dp(14), 0, dp(14), dp(4));
+        box.addView(sep, sl);
+        box.addView(menuPinned, -2, -2);
         outer.addView(box, -1, -1);
         sheet.setContentView(outer);
         Window w = sheet.getWindow();
