@@ -37,7 +37,7 @@ import java.util.*;
 
 /** Send and receive files with another phone over Bluetooth. */
 public class BluetoothActivity extends Activity implements BtHub.Listener {
-    private static final int REQ_PERM = 77, REQ_ENABLE = 78, REQ_VISIBLE = 79, REQ_MEDIA = 41, REQ_FILES = 42, REQ_TREE = 43;
+    private static final int REQ_PERM = 77, REQ_ENABLE = 78, REQ_VISIBLE = 79, REQ_MEDIA = 41, REQ_FILES = 42, REQ_TREE = 43, REQ_GALLERY = 44;
     private static final int GREEN = 0xFF43A047, RED = 0xFFE0434B, GREY = 0xFF999999;
 
     static final class Pick {
@@ -218,9 +218,9 @@ public class BluetoothActivity extends Activity implements BtHub.Listener {
         LinearLayout l = new LinearLayout(this);
         l.setOrientation(LinearLayout.VERTICAL);
         l.setBackground(Ui.round(this, Look.card(), 24));
-        l.setPadding(dp(16), dp(14), dp(16), dp(14));
+        l.setPadding(dp(18), dp(18), dp(18), dp(18));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.bottomMargin = dp(12);
+        lp.bottomMargin = dp(16);
         l.setLayoutParams(lp);
         return l;
     }
@@ -249,6 +249,25 @@ public class BluetoothActivity extends Activity implements BtHub.Listener {
         return t;
     }
 
+    private View tile(String s, int icon, Runnable run) {
+        LinearLayout l = new LinearLayout(this);
+        l.setOrientation(LinearLayout.VERTICAL);
+        l.setGravity(Gravity.CENTER);
+        l.setPadding(dp(6), dp(16), dp(6), dp(14));
+        l.setBackground(Ui.round(this, Look.popup(), 20));
+        ImageView i = new ImageView(this);
+        i.setImageResource(icon);
+        i.setColorFilter(Ui.BLUE);
+        l.addView(i, dp(28), dp(28));
+        TextView t = Ui.text(this, s, 14, Look.text(), Gravity.CENTER);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setSingleLine(true);
+        t.setPadding(0, dp(8), 0, 0);
+        l.addView(t);
+        l.setOnClickListener(v -> run.run());
+        return l;
+    }
+
     private void build() {
         if (body == null) return;
         stopPulse();
@@ -259,7 +278,7 @@ public class BluetoothActivity extends Activity implements BtHub.Listener {
         if (BtHub.active != null || !BtHub.result.isEmpty()) body.addView(transferCard());
         LinearLayout modes = new LinearLayout(this);
         LinearLayout.LayoutParams ml = new LinearLayout.LayoutParams(-1, -2);
-        ml.bottomMargin = dp(12);
+        ml.bottomMargin = dp(16);
         modes.addView(modeButton("Enviar archivos", R.drawable.ic_send, 0), new LinearLayout.LayoutParams(0, -2, 1));
         View gap = new View(this);
         modes.addView(gap, dp(10), 1);
@@ -415,14 +434,16 @@ public class BluetoothActivity extends Activity implements BtHub.Listener {
         int n = 0;
         for (Pick p : picks) { total += p.size; n += p.items.size(); }
         TextView sum = small(picks.isEmpty() ? "Aún no elegiste nada" : n + (n == 1 ? " archivo" : " archivos") + " · " + BtHub.size(total));
-        sum.setPadding(0, dp(2), 0, dp(10));
+        sum.setPadding(0, dp(4), 0, dp(14));
         files.addView(sum);
         LinearLayout add = new LinearLayout(this);
-        add.addView(button("Fotos y videos", R.drawable.ic_photos, false, () -> pick(REQ_MEDIA)), new LinearLayout.LayoutParams(0, -2, 1.2f));
-        add.addView(new View(this), dp(8), 1);
-        add.addView(button("Archivos", R.drawable.ic_doc, false, () -> pick(REQ_FILES)), new LinearLayout.LayoutParams(0, -2, 1));
-        add.addView(new View(this), dp(8), 1);
-        add.addView(button("Carpeta", R.drawable.ic_folder, false, () -> pick(REQ_TREE)), new LinearLayout.LayoutParams(0, -2, 1));
+        add.addView(tile("Galería", R.drawable.ic_photos, () -> startActivityForResult(new Intent(this, PickActivity.class)
+                .setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), REQ_GALLERY)), new LinearLayout.LayoutParams(0, -2, 1));
+        add.addView(new View(this), dp(10), 1);
+        add.addView(tile("Archivos", R.drawable.ic_doc, () -> pick(REQ_FILES)), new LinearLayout.LayoutParams(0, -2, 1));
+        add.addView(new View(this), dp(10), 1);
+        add.addView(tile("Carpeta", R.drawable.ic_folder, () -> MovePicker.pick(this, "Elige una carpeta para enviar", dir -> addFiles(Collections.singletonList(dir)))),
+                new LinearLayout.LayoutParams(0, -2, 1));
         files.addView(add);
         for (int i = 0; i < picks.size(); i++) {
             if (i == 6) { TextView more = small("…y " + (picks.size() - 6) + " más"); more.setPadding(0, dp(8), 0, 0); files.addView(more); break; }
@@ -452,13 +473,16 @@ public class BluetoothActivity extends Activity implements BtHub.Listener {
         LinearLayout hr = new LinearLayout(this);
         hr.setGravity(Gravity.CENTER_VERTICAL);
         hr.addView(head("Dispositivos"), new LinearLayout.LayoutParams(0, -2, 1));
-        hr.addView(button(scanning ? "Detener" : "Buscar dispositivos", scanning ? R.drawable.ic_close : R.drawable.ic_search, false, this::scan));
         dv.addView(hr);
+        TextView scanBtn = button(scanning ? "Detener búsqueda" : "Buscar dispositivos", scanning ? R.drawable.ic_close : R.drawable.ic_search, false, this::scan);
+        LinearLayout.LayoutParams sbl = new LinearLayout.LayoutParams(-1, -2);
+        sbl.topMargin = dp(12);
+        dv.addView(scanBtn, sbl);
         List<Dev> bonded = new ArrayList<>(), near = new ArrayList<>();
         for (Dev d : devs.values()) (d.bonded ? bonded : near).add(d);
         if (bonded.isEmpty() && near.isEmpty()) {
             TextView e = small(adapter != null && adapter.isEnabled() ? "Toca “Buscar dispositivos”. El otro celular debe tener Archivitos con “Recibir archivos” activado." : "Enciende el Bluetooth para ver dispositivos.");
-            e.setPadding(0, dp(10), 0, 0);
+            e.setPadding(0, dp(14), 0, dp(2));
             dv.addView(e);
         }
         if (!bonded.isEmpty()) { dv.addView(section("Vinculados")); for (Dev d : bonded) dv.addView(devRow(d)); }
@@ -467,6 +491,8 @@ public class BluetoothActivity extends Activity implements BtHub.Listener {
 
         boolean can = target != null && !picks.isEmpty() && BtHub.active == null;
         Dev t = target == null ? null : devs.get(target);
+        View sendGap = new View(this);
+        body.addView(sendGap, 1, dp(2));
         TextView send = button(t == null ? "Elige un dispositivo" : "Enviar a " + t.name, R.drawable.ic_send, can, this::send);
         send.setAlpha(can ? 1f : 0.5f);
         LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-1, -2);
@@ -535,7 +561,7 @@ public class BluetoothActivity extends Activity implements BtHub.Listener {
             return true;
         });
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.topMargin = dp(4);
+        lp.topMargin = dp(6);
         r.setLayoutParams(lp);
         return r;
     }
@@ -558,7 +584,7 @@ public class BluetoothActivity extends Activity implements BtHub.Listener {
         LinearLayout c = card();
         c.addView(head("Recibir de otro celular"));
         TextView how = small("1. Pulsa “Activar recepción”.\n2. Pulsa “Hacer visible” para que el otro celular te encuentre.\n3. En el otro celular abre Archivitos → Bluetooth → Enviar y elígeme.\n4. Aquí te preguntaré si aceptas los archivos antes de recibirlos.");
-        how.setPadding(0, dp(6), 0, dp(12));
+        how.setPadding(0, dp(8), 0, dp(16));
         c.addView(how);
         boolean on = BtHub.listening;
         c.addView(button(on ? "Detener recepción" : "Activar recepción", on ? R.drawable.ic_stop : R.drawable.ic_download, !on, () -> {
@@ -576,7 +602,7 @@ public class BluetoothActivity extends Activity implements BtHub.Listener {
         LinearLayout f = card();
         f.addView(head("Archivos recibidos"));
         TextView where = small("Se guardan en Archivitos/Bluetooth, con sus carpetas y verificados con SHA-256. Lo que ya tienes igual no se vuelve a guardar. Si se corta, al reenviar continúa donde quedó.");
-        where.setPadding(0, dp(6), 0, dp(12));
+        where.setPadding(0, dp(8), 0, dp(16));
         f.addView(where);
         LinearLayout r = new LinearLayout(this);
         r.addView(button("Abrir carpeta", R.drawable.ic_folder, false, () -> {
@@ -632,6 +658,11 @@ public class BluetoothActivity extends Activity implements BtHub.Listener {
             return;
         }
         if (req == REQ_VISIBLE) { build(); return; }
+        if (req == REQ_GALLERY) {
+            String[] ps = res == RESULT_OK && data != null ? data.getStringArrayExtra("paths") : null;
+            if (ps != null) { List<File> fs = new ArrayList<>(); for (String p : ps) fs.add(new File(p)); addFiles(fs); }
+            return;
+        }
         if (res != RESULT_OK || data == null) return;
         final List<Uri> uris = new ArrayList<>();
         ClipData clip = data.getClipData();

@@ -92,6 +92,20 @@ public class PickActivity extends Activity {
         title.setSingleLine(true);
         title.setPadding(dp(6), 0, dp(6), 0);
         top.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        if (multiple) {
+            TextView all = Ui.text(this, "Todas", 15, Look.text(), Gravity.CENTER);
+            all.setTypeface(Typeface.DEFAULT_BOLD);
+            all.setBackground(Ui.round(this, Look.card(), 20));
+            all.setPadding(dp(16), 0, dp(16), 0);
+            all.setOnClickListener(v -> {
+                if (picked.size() == shown.size()) picked.clear(); else picked.addAll(shown);
+                done.setText(picked.isEmpty() ? "Listo" : "Listo (" + picked.size() + ")");
+                adapter.notifyDataSetChanged();
+            });
+            LinearLayout.LayoutParams al = new LinearLayout.LayoutParams(-2, dp(40));
+            al.rightMargin = dp(8);
+            top.addView(all, al);
+        }
         done = Ui.text(this, "Listo", 15, Color.WHITE, Gravity.CENTER);
         done.setTypeface(Typeface.DEFAULT_BOLD);
         done.setBackground(Ui.round(this, Ui.BLUE, 20));
@@ -162,6 +176,9 @@ public class PickActivity extends Activity {
         for (int i = 1; i < files.size(); i++) clip.addItem(new ClipData.Item(ArchiveProvider.uri(files.get(i))));
         out.setClipData(clip);
         out.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        String[] paths = new String[files.size()];
+        for (int i = 0; i < paths.length; i++) paths[i] = files.get(i).getPath();
+        out.putExtra("paths", paths);
         setResult(RESULT_OK, out);
         finish();
     }
