@@ -369,8 +369,7 @@ final class BtHub {
             if (Util.isMedia(f)) {
                 ViewerActivity.sequence = new ArrayList<>(Collections.singletonList(f));
                 a.startActivity(new Intent(a, ViewerActivity.class).putExtra("path", f.getPath()));
-            } else if (ReadLib.isBookName(f.getName())) ReadLib.openFile(a, f);
-            else if (Archives.isArchive(f)) a.startActivity(new Intent(a, ArchiveViewActivity.class).putExtra("path", f.getPath()));
+            } else if (Archives.isArchive(f)) a.startActivity(new Intent(a, ArchiveViewActivity.class).putExtra("path", f.getPath()));
             else a.startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(ArchiveProvider.uri(f), ArchiveProvider.mime(f))
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
         } catch (RuntimeException e) { Util.toast(a, "No hay una app para abrir este archivo"); }

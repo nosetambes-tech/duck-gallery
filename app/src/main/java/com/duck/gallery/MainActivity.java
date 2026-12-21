@@ -1046,7 +1046,7 @@ public class MainActivity extends Activity {
                 else if (id == NOTES) startActivity(new Intent(this, NotesActivity.class));
                 else if (id == MUSIC) startActivity(new Intent(this, MusicActivity.class));
                 else if (id == DOCS) startActivity(new Intent(this, DocsActivity.class));
-                else if (id == READING) startActivity(new Intent(this, ReadingActivity.class));
+                else if (id == READING) startActivity(new Intent(this, BibleActivity.class));
                 else if (id == BLUETOOTH) startActivity(new Intent(this, BluetoothActivity.class));
                 else if (id == ARCHIVE) startActivity(new Intent(this, ArchiveActivity.class));
                 else open(id);

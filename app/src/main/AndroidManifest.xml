@@ -7,7 +7,6 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
     <uses-permission android:name="android.permission.USE_BIOMETRIC"/>
-    <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30"/>
     <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30"/>
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
@@ -31,10 +30,6 @@
         <activity android:name=".EditorActivity"
             android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout"/>
         <activity android:name=".MetaLabActivity"/>
-        <activity android:name=".ReadingActivity"/>
-        <activity android:name=".ReaderActivity" android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout" android:launchMode="singleTop"/>
-        <activity android:name=".PageReaderActivity" android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout" android:launchMode="singleTop"/>
-        <activity android:name=".ReadStatsActivity"/>
         <activity android:name=".BluetoothActivity" android:launchMode="singleTop"
             android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout"/>
         <activity android:name=".BtHistoryActivity"/>
@@ -72,14 +67,6 @@
                 <data android:mimeType="video/*"/>
                 <data android:mimeType="audio/*"/>
                 <data android:mimeType="application/pdf"/>
-                <data android:mimeType="application/epub+zip"/>
-                <data android:mimeType="application/rtf"/>
-                <data android:mimeType="text/rtf"/>
-                <data android:mimeType="application/vnd.openxmlformats-officedocument.wordprocessingml.document"/>
-                <data android:mimeType="application/x-cbz"/>
-                <data android:mimeType="application/vnd.comicbook+zip"/>
-                <data android:mimeType="application/x-cbr"/>
-                <data android:mimeType="application/vnd.comicbook-rar"/>
                 <data android:mimeType="text/plain"/>
                 <data android:mimeType="text/markdown"/>
                 <data android:mimeType="text/csv"/>
