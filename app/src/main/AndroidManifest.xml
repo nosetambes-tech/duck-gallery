@@ -3,6 +3,7 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
@@ -18,6 +19,10 @@
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO"/>
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="29"/>
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29"/>
+    <queries>
+        <intent><action android:name="android.intent.action.TTS_SERVICE"/></intent>
+    </queries>
+
     <application android:label="Archivitos" android:icon="@mipmap/ic_launcher"
         android:theme="@style/App" android:requestLegacyExternalStorage="true" android:allowBackup="false" android:largeHeap="true">
         <activity android:name=".MainActivity" android:exported="true">
@@ -107,6 +112,9 @@
         <activity android:name=".LockedActivity" android:exported="false"/>
         <activity android:name=".SlideshowActivity" android:exported="false"/>
         <receiver android:name=".NoteAlarm" android:exported="false"/>
+        <receiver android:name=".BibleAlarm" android:exported="false">
+            <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/></intent-filter>
+        </receiver>
         <provider android:name=".VaultProvider" android:authorities="com.duck.gallery.vault"
             android:exported="false"/>
         <provider android:name=".ArchiveProvider" android:authorities="com.duck.gallery.archive"

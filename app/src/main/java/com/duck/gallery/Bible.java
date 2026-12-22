@@ -20,8 +20,8 @@ final class Bible {
             "1 Corintios", "2 Corintios", "Gálatas", "Efesios", "Filipenses", "Colosenses", "1 Tesalonicenses", "2 Tesalonicenses",
             "1 Timoteo", "2 Timoteo", "Tito", "Filemón", "Hebreos", "Santiago", "1 Pedro", "2 Pedro", "1 Juan", "2 Juan", "3 Juan", "Judas", "Apocalipsis"};
 
-    static final String[] FILES = {"rv1865", "rv1909"};
-    static final String[] TITLES = {"Reina-Valera 1865", "Reina-Valera 1909"};
+    static final String[] FILES = {"oso", "rv1865", "rv1909"};
+    static final String[] TITLES = {"Biblia del Oso (1569)", "Reina-Valera 1865", "Reina-Valera 1909"};
 
     private static Bible cache;
     private static String cachedFile;
@@ -68,30 +68,54 @@ final class Bible {
     /** One search hit. */
     static final class Hit { int book, chapter, verse; String text; }
 
-    /** Every word must appear in the verse; accents and capitals do not matter. */
-    List<Hit> search(String query, int limit) {
+    private String[][][] norm;
+
+    private synchronized void prepare() {
+        if (norm != null) return;
+        String[][][] n = new String[text.length][][];
+        for (int b = 0; b < text.length; b++) {
+            n[b] = new String[text[b].length][];
+            for (int c = 0; c < text[b].length; c++) {
+                n[b][c] = new String[text[b][c].length];
+                for (int v = 0; v < text[b][c].length; v++) n[b][c][v] = plain(text[b][c][v]);
+            }
+        }
+        norm = n;
+    }
+
+    /**
+     * scope: 0 everything, 1 Old Testament, 2 New Testament, 3 only {@code book}.
+     * exact: the whole phrase in order; otherwise every word must appear. Accents and capitals do not matter.
+     */
+    List<Hit> search(String query, int scope, boolean exact, int book, int limit) {
         List<Hit> out = new ArrayList<>();
-        String[] words = plain(query).trim().split("\\s+");
-        if (words.length == 0 || words[0].isEmpty()) return out;
-        for (int b = 0; b < text.length; b++)
+        String q = plain(query).trim().replaceAll("\\s+", " ");
+        if (q.isEmpty()) return out;
+        String[] words = q.split(" ");
+        prepare();
+        int from = 0, to = text.length;
+        if (scope == 1) to = 39; else if (scope == 2) from = 39; else if (scope == 3) { from = book; to = book + 1; }
+        for (int b = from; b < to; b++)
             for (int c = 0; c < text[b].length; c++)
                 for (int v = 0; v < text[b][c].length; v++) {
-                    String t = text[b][c][v];
-                    if (t.isEmpty()) continue;
-                    String n = plain(t);
-                    boolean all = true;
-                    for (String w : words) if (!n.contains(w)) { all = false; break; }
-                    if (!all) continue;
+                    String n = norm[b][c][v];
+                    if (n.isEmpty()) continue;
+                    boolean ok = true;
+                    if (exact) ok = n.contains(q);
+                    else for (String w : words) if (!n.contains(w)) { ok = false; break; }
+                    if (!ok) continue;
                     Hit h = new Hit();
                     h.book = b;
                     h.chapter = c + 1;
                     h.verse = v + 1;
-                    h.text = t;
+                    h.text = text[b][c][v];
                     out.add(h);
                     if (out.size() >= limit) return out;
                 }
         return out;
     }
+
+    List<Hit> search(String query, int limit) { return search(query, 0, false, 0, limit); }
 
     /** "juan 3:16", "1 cor 13", "salmos 23 4"… → {book, chapter, verse (0 when none)} or null. */
     int[] reference(String q) {

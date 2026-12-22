@@ -7,610 +7,621 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import android.graphics.Color;
 import android.graphics.Typeface;
-import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.Drawable;
+import android.net.Uri;
 import android.os.Bundle;
-import android.text.Editable;
+import android.os.Handler;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
-import android.text.TextWatcher;
+import android.text.style.BackgroundColorSpan;
 import android.text.style.ForegroundColorSpan;
+import android.text.style.ImageSpan;
 import android.text.style.RelativeSizeSpan;
 import android.text.style.StyleSpan;
-import android.text.style.SuperscriptSpan;
+import android.text.style.UnderlineSpan;
+import android.view.GestureDetector;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
-import android.view.Window;
-import android.view.inputmethod.EditorInfo;
 import android.widget.*;
 
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 
-/** Reads the Reina-Valera Bible: chapters, book chooser, search, highlights and bookmarks. */
-public class BibleActivity extends Activity {
-    private static final int[] HL = {0x66FFD54F, 0x6681C784, 0x6664B5F6, 0x66F48FB1};
-    private static final String[] HL_NAMES = {"Amarillo", "Verde", "Azul", "Rosa"};
+/**
+ * The Bible: swipe between chapters, tap verses to bookmark, highlight, write notes, copy, share or listen;
+ * contents, search, reading plans, daily verses, history, settings and backup. Everything works offline.
+ */
+public class BibleActivity extends Activity implements BibleSections.Host {
+    private static final int REQ_EXPORT = 41, REQ_IMPORT = 42;
 
     private Bible bible;
     private SharedPreferences prefs;
-    private int book, chapter = 1, version, textSize = 19;
-    private boolean serif = true;
+    private BibleData db;
+    private BibleAudio audio;
+    private int book = 42, chapter = 1;
     private final TreeSet<Integer> sel = new TreeSet<>();
-    private final Map<Integer, TextView> views = new HashMap<>();
-    private LinearLayout page, verses, bar;
+    private final Deque<int[]> back = new ArrayDeque<>();
+    private final List<TextView> vv = new ArrayList<>();
+    private Map<Integer, BibleData.Mark> marks = new HashMap<>();
+    private int speaking = 0;
+    private boolean audioOn, repeat;
+    private final SideDrawer drawer = new SideDrawer(this);
+    private final Handler ui = new Handler();
+    private GestureDetector swipes;
+
+    private LinearLayout root, col, selBar, audioBar;
     private ScrollView sv;
-    private TextView title, versionChip, barLabel;
-    private ImageView prev, next;
-    private LinearLayout selBar;
-    private int pendingVerse;
-    private final android.os.Handler ui = new android.os.Handler();
+    private TextView title, subtitle, audioLabel;
+    private ImageView playBtn, repeatBtn;
+    private int pendingScroll = -1;
 
     private int dp(float v) { return Ui.dp(this, v); }
 
     @Override protected void onCreate(Bundle b) {
         Look.apply(this);
         super.onCreate(b);
-        prefs = getSharedPreferences("bible", 0);
-        book = prefs.getInt("book", 42);       // starts in John
+        prefs = BibleUi.prefs(this);
+        db = BibleData.get(this);
+        migrate();
+        book = prefs.getInt("book", 42);
         chapter = prefs.getInt("chapter", 1);
-        version = Math.min(prefs.getInt("version", 0), Bible.FILES.length - 1);
-        textSize = prefs.getInt("size", 19);
-        serif = prefs.getBoolean("serif", true);
+        pendingScroll = prefs.getInt("scroll", 0);
+        try {
+            bible = Bible.load(this, Bible.FILES[Math.min(prefs.getInt("version", 0), Bible.FILES.length - 1)]);
+        } catch (Exception e) {
+            Util.toast(this, "No se pudo abrir el texto de la Biblia");
+            finish();
+            return;
+        }
+        if (book >= 66 || chapter < 1 || chapter > bible.chapters(book)) { book = 42; chapter = 1; }
+        audio = new BibleAudio(this, new BibleAudio.Listener() {
+            @Override public void onVerse(int i) { speakingVerse(i + 1); }
+            @Override public void onState() { updateAudioBar(); }
+            @Override public void onEnd() { audioEnded(); }
+        });
+        swipes = new GestureDetector(this, new GestureDetector.SimpleOnGestureListener() {
+            @Override public boolean onFling(MotionEvent e1, MotionEvent e2, float vx, float vy) {
+                if (e1 == null || e2 == null || selBar.getVisibility() == View.VISIBLE) return false;
+                float dx = e2.getX() - e1.getX(), dy = e2.getY() - e1.getY();
+                if (Math.abs(dx) > dp(110) && Math.abs(dx) > Math.abs(dy) * 2.2f && Math.abs(vx) > 600) {
+                    if (dx < 0) step(1); else step(-1);
+                    return true;
+                }
+                return false;
+            }
+        });
         build();
-        load(prefs.getInt("scroll", 0));
+        show(0, true);
+        handle(getIntent());
+        if (!prefs.getBoolean("swipeHint", false)) {
+            prefs.edit().putBoolean("swipeHint", true).apply();
+            Util.toast(this, "Desliza a los lados para cambiar de capítulo");
+        }
+    }
+
+    @Override protected void onNewIntent(Intent in) {
+        super.onNewIntent(in);
+        setIntent(in);
+        handle(in);
+    }
+
+    private void handle(Intent in) {
+        if (in == null) return;
+        if (in.hasExtra("book")) {
+            int b = in.getIntExtra("book", book), c = in.getIntExtra("chapter", 1);
+            if (b >= 0 && b < 66 && c >= 1 && c <= bible.chapters(b)) go(b, c, in.getIntExtra("verse", 0));
+            in.removeExtra("book");
+        }
+        if (in.hasExtra("plan")) {
+            int p = in.getIntExtra("plan", 1);
+            in.removeExtra("plan");
+            BibleUi.Nav n = new BibleUi.Nav(this);
+            n.open(() -> BiblePlans.list(n, (bk, ch) -> go(bk, ch, 0)));
+            if (db.planState(p) != null) n.push(() -> BiblePlans.view(n, p, (bk, ch) -> go(bk, ch, 0)));
+        }
+    }
+
+    /** Brings over bookmarks and highlights saved by the earlier simple reader. */
+    private void migrate() {
+        if (prefs.getBoolean("migrated", false)) return;
+        try {
+            int[] colors = {2, 4, 1, 3};
+            for (String s : prefs.getStringSet("bm", new HashSet<>())) {
+                String[] p = s.split(":");
+                if (p.length == 3) db.setBookmark(Integer.parseInt(p[0]), Integer.parseInt(p[1]), Integer.parseInt(p[2]), true);
+            }
+            for (String s : prefs.getStringSet("hl", new HashSet<>())) {
+                String[] p = s.split(":");
+                if (p.length == 4) db.setHighlight(Integer.parseInt(p[0]), Integer.parseInt(p[1]), Integer.parseInt(p[2]), colors[Math.max(0, Math.min(3, Integer.parseInt(p[3])))]);
+            }
+        } catch (Exception ignored) { }
+        prefs.edit().putBoolean("migrated", true).apply();
     }
 
     @Override protected void onPause() {
         super.onPause();
-        prefs.edit().putInt("book", book).putInt("chapter", chapter).putInt("scroll", sv == null ? 0 : sv.getScrollY()).apply();
+        if (prefs != null && sv != null) prefs.edit().putInt("book", book).putInt("chapter", chapter).putInt("scroll", sv.getScrollY()).apply();
+    }
+
+    @Override protected void onStop() {
+        super.onStop();
+        if (audio != null && audioOn) { audio.stop(); audioOn = false; speakingVerse(0); updateAudioBar(); }
+    }
+
+    @Override protected void onDestroy() {
+        super.onDestroy();
+        if (audio != null) audio.shutdown();
+    }
+
+    @Override public boolean dispatchTouchEvent(MotionEvent ev) {
+        if (swipes != null && sv != null) swipes.onTouchEvent(ev);
+        return super.dispatchTouchEvent(ev);
+    }
+
+    @Override public void onBackPressed() {
+        if (drawer.isOpen()) { drawer.close(); return; }
+        if (!sel.isEmpty()) { clearSelection(); return; }
+        if (!back.isEmpty()) {
+            int[] p = back.pop();
+            book = p[0];
+            chapter = p[1];
+            show(0, false);
+            return;
+        }
+        super.onBackPressed();
     }
 
     // ------------------------------------------------------------------ screen
 
     private void build() {
-        page = new LinearLayout(this);
-        page.setOrientation(LinearLayout.VERTICAL);
-        page.setFitsSystemWindows(true);
-        page.setBackgroundColor(Look.background());
+        BibleUi.keepOn(this, prefs.getBoolean("keepOn", false));
+        BibleUi.brightness(this);
+        root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setFitsSystemWindows(true);
+        root.setBackgroundColor(BibleUi.bg(this));
+        int tint = BibleUi.title(this);
         LinearLayout top = new LinearLayout(this);
         top.setGravity(Gravity.CENTER_VERTICAL);
-        top.setPadding(dp(4), dp(8), dp(4), dp(4));
-        top.addView(Ui.icon(this, R.drawable.ic_back, this::finish), dp(48), dp(48));
-        LinearLayout mid = new LinearLayout(this);
-        mid.setOrientation(LinearLayout.VERTICAL);
-        mid.setPadding(dp(4), 0, dp(4), 0);
-        title = Ui.text(this, "", 20, Look.text(), Gravity.START);
+        top.setBackgroundColor(BibleUi.night(this) ? 0xFF263238 : 0xFFECEFF1);
+        top.setPadding(dp(2), dp(2), dp(2), dp(2));
+        top.addView(BibleUi.iconBtn(this, R.drawable.ic_menu, tint, this::openDrawer), dp(48), dp(48));
+        LinearLayout mid = BibleUi.column(this);
+        mid.setOnClickListener(v -> contents());
+        title = Ui.text(this, "", 19, tint, Gravity.START);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         title.setSingleLine(true);
+        subtitle = Ui.text(this, "", 11, tint, Gravity.START);
         mid.addView(title);
-        versionChip = Ui.text(this, "", 12, Ui.BLUE, Gravity.START);
-        mid.addView(versionChip);
-        mid.setOnClickListener(v -> chooseBook());
+        mid.addView(subtitle);
         top.addView(mid, new LinearLayout.LayoutParams(0, -2, 1));
-        top.addView(Ui.icon(this, R.drawable.ic_search, this::search), dp(48), dp(48));
-        top.addView(Ui.icon(this, R.drawable.ic_more, this::menu), dp(48), dp(48));
-        page.addView(top);
+        top.addView(BibleUi.iconBtn(this, R.drawable.ic_search, tint, this::search), dp(46), dp(46));
+        top.addView(BibleUi.iconBtn(this, R.drawable.ic_more, tint, this::more), dp(46), dp(46));
+        root.addView(top);
         sv = new ScrollView(this);
-        verses = new LinearLayout(this);
-        verses.setOrientation(LinearLayout.VERTICAL);
-        verses.setPadding(0, dp(4), 0, dp(24));
-        sv.addView(verses, -1, -2);
-        page.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
-        bar = new LinearLayout(this);
-        bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.setPadding(dp(8), dp(4), dp(8), dp(8));
-        prev = Ui.icon(this, R.drawable.ic_prev, () -> step(-1));
-        next = Ui.icon(this, R.drawable.ic_next, () -> step(1));
-        bar.addView(prev, dp(52), dp(52));
-        barLabel = Ui.text(this, "", 15, Look.text(), Gravity.CENTER);
-        barLabel.setTypeface(Typeface.DEFAULT_BOLD);
-        barLabel.setBackground(Ui.round(this, Look.card(), 26));
-        barLabel.setPadding(dp(16), dp(12), dp(16), dp(12));
-        barLabel.setOnClickListener(v -> chooseBook());
-        bar.addView(barLabel, new LinearLayout.LayoutParams(0, -2, 1));
-        bar.addView(next, dp(52), dp(52));
-        page.addView(bar);
+        col = BibleUi.column(this);
+        col.setPadding(dp(18), dp(10), dp(18), dp(30));
+        sv.addView(col, -1, -2);
+        root.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
+        audioBar = new LinearLayout(this);
+        audioBar.setGravity(Gravity.CENTER_VERTICAL);
+        audioBar.setBackgroundColor(BibleUi.night(this) ? 0xFF263238 : 0xFFECEFF1);
+        audioBar.setPadding(dp(14), 0, dp(4), 0);
+        audioLabel = Ui.text(this, "", 14, BibleUi.text(this), Gravity.START);
+        audioLabel.setSingleLine(true);
+        audioBar.addView(audioLabel, new LinearLayout.LayoutParams(0, -2, 1));
+        playBtn = (ImageView) BibleUi.iconBtn(this, R.drawable.ic_pause, tint, () -> { if (audio.active()) audio.pause(); else audio.resume(); });
+        audioBar.addView(playBtn, dp(46), dp(46));
+        repeatBtn = (ImageView) BibleUi.iconBtn(this, R.drawable.ic_repeat, tint, () -> { repeat = !repeat; updateAudioBar(); });
+        audioBar.addView(repeatBtn, dp(46), dp(46));
+        audioBar.addView(BibleUi.iconBtn(this, R.drawable.ic_next, tint, () -> { if (hasNext()) { step(1); startAudio(0); } }), dp(46), dp(46));
+        audioBar.addView(BibleUi.iconBtn(this, R.drawable.ic_stop, tint, () -> { audio.stop(); audioOn = false; speakingVerse(0); updateAudioBar(); }), dp(46), dp(46));
+        audioBar.setVisibility(View.GONE);
+        root.addView(audioBar, -1, dp(48));
         selBar = new LinearLayout(this);
-        selBar.setGravity(Gravity.CENTER);
-        selBar.setPadding(dp(8), dp(8), dp(8), dp(12));
-        selBar.setBackgroundColor(Look.card());
+        selBar.setBackgroundColor(BibleUi.night(this) ? 0xFF263238 : 0xFFECEFF1);
         selBar.setVisibility(View.GONE);
-        page.addView(selBar);
-        setContentView(page);
+        action(R.drawable.ic_bookmark, "Marcador", this::toggleBookmark);
+        action(R.drawable.ic_highlighter, "Resaltar", this::highlightDialog);
+        action(R.drawable.ic_note, "Nota", this::noteDialog);
+        action(R.drawable.ic_copy, "Copiar", () -> { copy(); clearSelection(); });
+        action(R.drawable.ic_send, "Compartir", () -> { share(); clearSelection(); });
+        if (!prefs.getBoolean("hideAudio", false)) action(R.drawable.ic_volume, "Escuchar", () -> { int f = sel.first() - 1; clearSelection(); startAudio(f); });
+        root.addView(selBar, -1, dp(60));
+        setContentView(root);
     }
 
-    private void load(int scrollY) {
-        title.setText("Cargando…");
-        new Thread(() -> {
-            try {
-                Bible b = Bible.load(this, Bible.FILES[version]);
-                runOnUiThread(() -> { bible = b; show(scrollY); });
-            } catch (Exception e) {
-                runOnUiThread(() -> title.setText("No se pudo abrir la Biblia"));
-            }
-        }).start();
-    }
-
-    private String ref(int b, int c, int v) { return Bible.NAMES[b] + " " + c + (v > 0 ? ":" + v : ""); }
-
-    private void show(int scrollY) {
-        if (bible == null) return;
-        if (book < 0 || book >= Bible.NAMES.length) book = 0;
-        if (chapter < 1 || chapter > bible.chapters(book)) chapter = 1;
-        sel.clear();
-        views.clear();
-        updateSelBar();
-        title.setText(Bible.NAMES[book] + " " + chapter);
-        versionChip.setText(Bible.TITLES[version]);
-        barLabel.setText("Capítulo " + chapter + " de " + bible.chapters(book));
-        prev.setAlpha(book == 0 && chapter == 1 ? 0.3f : 1f);
-        next.setAlpha(book == Bible.NAMES.length - 1 && chapter == bible.chapters(book) ? 0.3f : 1f);
-        verses.removeAllViews();
-        TextView h = Ui.text(this, Bible.NAMES[book], 30, Look.text(), Gravity.CENTER);
-        h.setTypeface(serif ? Typeface.SERIF : Typeface.DEFAULT, Typeface.BOLD);
-        h.setPadding(dp(20), dp(16), dp(20), 0);
-        verses.addView(h);
-        TextView c = Ui.text(this, "Capítulo " + chapter, 15, Ui.BLUE, Gravity.CENTER);
-        c.setPadding(dp(20), dp(2), dp(20), dp(14));
-        verses.addView(c);
-        String[] vs = bible.text[book][chapter - 1];
-        for (int i = 0; i < vs.length; i++) {
-            if (vs[i].isEmpty()) continue;
-            TextView t = new TextView(this);
-            views.put(i + 1, t);
-            style(t, i + 1);
-            final int n = i + 1;
-            t.setOnClickListener(v -> toggle(n));
-            t.setOnLongClickListener(v -> { toggle(n); return true; });
-            verses.addView(t);
-        }
-        final int target = pendingVerse;
-        pendingVerse = 0;
-        sv.post(() -> {
-            TextView t = target > 0 ? views.get(target) : null;
-            if (t != null) { sv.scrollTo(0, Math.max(0, t.getTop() - dp(80))); flash(t); }
-            else sv.scrollTo(0, scrollY);
-        });
-    }
-
-    private void flash(TextView t) {
-        t.setBackgroundColor(Look.active());
-        ui.postDelayed(() -> { if (views.get(verseOf(t)) == t) style(t, verseOf(t)); }, 1600);
-    }
-
-    private int verseOf(TextView t) { for (Map.Entry<Integer, TextView> e : views.entrySet()) if (e.getValue() == t) return e.getKey(); return 0; }
-
-    private void style(TextView t, int v) {
-        String s = bible.text[book][chapter - 1][v - 1];
-        SpannableStringBuilder sb = new SpannableStringBuilder(v + " ");
-        sb.setSpan(new SuperscriptSpan(), 0, sb.length() - 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        sb.setSpan(new RelativeSizeSpan(0.7f), 0, sb.length() - 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        sb.setSpan(new ForegroundColorSpan(Ui.BLUE), 0, sb.length() - 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        sb.setSpan(new StyleSpan(Typeface.BOLD), 0, sb.length() - 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        sb.append(s);
-        if (marks("bm").contains(key(v))) {
-            int from = sb.length();
-            sb.append("  ★");
-            sb.setSpan(new ForegroundColorSpan(Ui.BLUE), from, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        }
-        t.setText(sb);
-        t.setTextSize(textSize);
-        t.setTextColor(Look.text());
-        t.setTypeface(serif ? Typeface.SERIF : Typeface.DEFAULT);
-        t.setLineSpacing(0, 1.38f);
-        t.setPadding(dp(20), dp(7), dp(20), dp(7));
-        int hl = highlight(v);
-        if (sel.contains(v)) t.setBackgroundColor(Look.active());
-        else if (hl >= 0) t.setBackgroundColor(HL[hl]);
-        else t.setBackground(null);
-    }
-
-    private void restyleAll() { for (Map.Entry<Integer, TextView> e : views.entrySet()) style(e.getValue(), e.getKey()); }
-
-    private void step(int d) {
-        int b = book, c = chapter + d;
-        if (c < 1) { if (b == 0) return; b--; c = bible.chapters(b); }
-        else if (c > bible.chapters(b)) { if (b == Bible.NAMES.length - 1) return; b++; c = 1; }
-        book = b;
-        chapter = c;
-        show(0);
-        sv.scrollTo(0, 0);
-    }
-
-    private void go(int b, int c, int v) {
-        book = b;
-        chapter = c;
-        pendingVerse = v;
-        show(0);
-    }
-
-    // ------------------------------------------------------------------ saved marks
-
-    private String key(int v) { return book + ":" + chapter + ":" + v; }
-
-    private Set<String> marks(String k) { return new HashSet<>(prefs.getStringSet(k, new HashSet<>())); }
-
-    private int highlight(int v) {
-        String p = key(v) + ":";
-        for (String s : marks("hl")) if (s.startsWith(p)) return Integer.parseInt(s.substring(p.length()));
-        return -1;
-    }
-
-    private void setHighlight(int color) {
-        Set<String> m = marks("hl");
-        for (int v : sel) {
-            String p = key(v) + ":";
-            m.removeIf(s -> s.startsWith(p));
-            if (color >= 0) m.add(p + color);
-        }
-        prefs.edit().putStringSet("hl", m).apply();
-        clearSel();
-    }
-
-    private void toggleBookmark() {
-        Set<String> m = marks("bm");
-        boolean all = true;
-        for (int v : sel) if (!m.contains(key(v))) all = false;
-        for (int v : sel) { if (all) m.remove(key(v)); else m.add(key(v)); }
-        prefs.edit().putStringSet("bm", m).apply();
-        Util.toast(this, all ? "Marcador quitado" : "Marcador guardado");
-        clearSel();
-    }
-
-    // ------------------------------------------------------------------ selecting verses
-
-    private void toggle(int v) {
-        if (!sel.remove(v)) sel.add(v);
-        TextView t = views.get(v);
-        if (t != null) style(t, v);
-        updateSelBar();
-    }
-
-    private void clearSel() {
-        Set<Integer> old = new HashSet<>(sel);
-        sel.clear();
-        for (int v : old) { TextView t = views.get(v); if (t != null) style(t, v); }
-        updateSelBar();
-    }
-
-    private String selectedText() {
-        StringBuilder sb = new StringBuilder();
-        int first = -1, last = -1;
-        for (int v : sel) {
-            sb.append(v).append(' ').append(bible.text[book][chapter - 1][v - 1]).append('\n');
-            if (first < 0) first = v;
-            last = v;
-        }
-        String r = Bible.NAMES[book] + " " + chapter + ":" + first + (last != first ? "-" + last : "");
-        return sb.toString().trim() + "\n— " + r + " (" + Bible.TITLES[version] + ")";
-    }
-
-    private void updateSelBar() {
-        selBar.removeAllViews();
-        selBar.setVisibility(sel.isEmpty() ? View.GONE : View.VISIBLE);
-        bar.setVisibility(sel.isEmpty() ? View.VISIBLE : View.GONE);
-        if (sel.isEmpty()) return;
-        addAction("Copiar", R.drawable.ic_copy, () -> {
-            ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Biblia", selectedText()));
-            Util.toast(this, "Copiado");
-            clearSel();
-        });
-        addAction("Enviar", R.drawable.ic_send, () -> {
-            startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, selectedText()), "Enviar"));
-            clearSel();
-        });
-        addAction("Resaltar", R.drawable.ic_highlighter, () -> {
-            Ui.Menu m = new Ui.Menu(this).title("Resaltar");
-            for (int i = 0; i < HL.length; i++) { final int k = i; m.add(HL_NAMES[i], R.drawable.ic_highlighter, HL[i] | 0xFF000000, false, () -> setHighlight(k)); }
-            m.line().add("Quitar resaltado", R.drawable.ic_close, () -> setHighlight(-1)).show();
-        });
-        addAction("Marcador", R.drawable.ic_bookmark, this::toggleBookmark);
-        addAction("Cerrar", R.drawable.ic_close, this::clearSel);
-    }
-
-    private void addAction(String s, int icon, Runnable r) {
-        LinearLayout l = new LinearLayout(this);
-        l.setOrientation(LinearLayout.VERTICAL);
+    private void action(int icon, String label, Runnable run) {
+        LinearLayout l = BibleUi.column(this);
         l.setGravity(Gravity.CENTER);
         ImageView i = new ImageView(this);
         i.setImageResource(icon);
-        i.setColorFilter(Look.text());
+        i.setColorFilter(BibleUi.title(this));
         l.addView(i, dp(24), dp(24));
-        TextView t = Ui.text(this, s, 12, Look.text(), Gravity.CENTER);
-        t.setPadding(0, dp(4), 0, 0);
+        TextView t = Ui.text(this, label, 10, BibleUi.title(this), Gravity.CENTER);
+        t.setSingleLine(true);
         l.addView(t);
-        l.setPadding(dp(4), dp(6), dp(4), dp(6));
-        l.setOnClickListener(v -> r.run());
-        selBar.addView(l, new LinearLayout.LayoutParams(0, -2, 1));
+        l.setOnClickListener(v -> run.run());
+        selBar.addView(l, new LinearLayout.LayoutParams(0, -1, 1));
     }
 
-    // ------------------------------------------------------------------ menus and pickers
+    /** Draws the current chapter. */
+    private void show(int verse, boolean restoreScroll) {
+        sel.clear();
+        selBar.setVisibility(View.GONE);
+        db.addRecent(book, chapter);
+        marks = db.chapterMarks(book, chapter);
+        title.setText(Bible.NAMES[book] + " " + chapter + "  ▾");
+        subtitle.setText(Bible.TITLES[Math.min(prefs.getInt("version", 0), Bible.TITLES.length - 1)]);
+        col.removeAllViews();
+        vv.clear();
+        speaking = 0;
+        TextView head = Ui.text(this, Bible.NAMES[book] + " " + chapter, 24, BibleUi.title(this), Gravity.CENTER);
+        head.setTypeface(Typeface.DEFAULT_BOLD);
+        head.setPadding(0, dp(10), 0, dp(16));
+        col.addView(head);
+        String[] vs = bible.text[book][chapter - 1];
+        for (int i = 0; i < vs.length; i++) {
+            final int v = i + 1;
+            TextView t = new TextView(this);
+            t.setTextSize(prefs.getInt("size", 19));
+            t.setTypeface(BibleUi.face(prefs.getInt("font", 0)));
+            t.setLineSpacing(0, prefs.getInt("spacing", 14) / 10f);
+            t.setPadding(dp(4), dp(5), dp(4), dp(5));
+            t.setTextColor(BibleUi.text(this));
+            t.setOnClickListener(x -> toggle(v));
+            vv.add(t);
+            if (vs[i].isEmpty()) { vv.set(i, t); continue; }
+            paint(v);
+            col.addView(t);
+        }
+        LinearLayout foot = new LinearLayout(this);
+        foot.setGravity(Gravity.CENTER);
+        foot.setPadding(0, dp(24), 0, 0);
+        if (hasPrev()) foot.addView(BibleUi.button(this, "‹ Anterior", BibleUi.card(this), BibleUi.text(this), () -> step(-1)));
+        if (hasNext()) {
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+            lp.leftMargin = dp(12);
+            foot.addView(BibleUi.button(this, "Siguiente ›", BibleUi.card(this), BibleUi.text(this), () -> step(1)), lp);
+        }
+        col.addView(foot);
+        final int target = verse;
+        final boolean restore = restoreScroll;
+        sv.post(() -> {
+            if (target > 0 && target <= vv.size() && vv.get(target - 1).getParent() != null) {
+                sv.scrollTo(0, Math.max(0, vv.get(target - 1).getTop() - dp(70)));
+                flash(target);
+            } else if (restore && pendingScroll > 0) { sv.scrollTo(0, pendingScroll); pendingScroll = -1; }
+            else sv.scrollTo(0, 0);
+        });
+    }
 
-    private void menu() {
+    private void flash(int v) {
+        TextView t = vv.get(v - 1);
+        t.setBackgroundColor(BibleUi.pressed(this));
+        ui.postDelayed(() -> { if (!sel.contains(v) && speaking != v) t.setBackgroundColor(0); }, 1600);
+    }
+
+    private void paint(int v) {
+        TextView t = vv.get(v - 1);
+        String body = bible.text[book][chapter - 1][v - 1];
+        SpannableStringBuilder sb = new SpannableStringBuilder();
+        sb.append(v + " ");
+        sb.setSpan(new ForegroundColorSpan(BibleUi.title(this)), 0, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        sb.setSpan(new RelativeSizeSpan(0.72f), 0, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        sb.setSpan(new StyleSpan(Typeface.BOLD), 0, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        int s = sb.length();
+        sb.append(body);
+        BibleData.Mark m = marks.get(v);
+        if (m != null) {
+            if (m.hl >= 1 && m.hl <= 8) {
+                sb.setSpan(new BackgroundColorSpan(BibleUi.highlight(this, m.hl)), s, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                sb.setSpan(new ForegroundColorSpan(BibleUi.onHighlight(this, m.hl)), s, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            } else if (m.hl == 9) sb.setSpan(new UnderlineSpan(), s, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            if (m.bookmark) icon(sb, R.drawable.ic_bookmark, BibleUi.red());
+            if (!m.note.isEmpty()) icon(sb, R.drawable.ic_note, Ui.BLUE);
+        }
+        t.setText(sb);
+        t.setBackgroundColor(sel.contains(v) ? BibleUi.pressed(this) : speaking == v ? BibleUi.pressed(this) : 0);
+    }
+
+    private void icon(SpannableStringBuilder sb, int res, int color) {
+        Drawable d = getResources().getDrawable(res).mutate();
+        d.setColorFilter(color, android.graphics.PorterDuff.Mode.SRC_IN);
+        int sz = dp(prefs.getInt("size", 19) * 0.9f);
+        d.setBounds(0, 0, sz, sz);
+        int at = sb.length();
+        sb.append(" \u200B");
+        sb.setSpan(new ImageSpan(d, ImageSpan.ALIGN_BASELINE), at + 1, at + 2, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+    }
+
+    // ------------------------------------------------------------------ chapters
+
+    private boolean hasNext() { return chapter < bible.chapters(book) || book < 65; }
+    private boolean hasPrev() { return chapter > 1 || book > 0; }
+
+    private void step(int d) {
+        if (d > 0 && !hasNext() || d < 0 && !hasPrev()) return;
+        if (d > 0) { if (chapter < bible.chapters(book)) chapter++; else { book++; chapter = 1; } }
+        else { if (chapter > 1) chapter--; else { book--; chapter = bible.chapters(book); } }
+        audioOn = audioOn && audio.active();
+        audio.stop();
+        show(0, false);
+    }
+
+    @Override public void go(int b, int c, int v) {
+        if (b != book || c != chapter) back.push(new int[]{book, chapter});
+        book = b;
+        chapter = c;
+        audio.stop();
+        audioOn = false;
+        updateAudioBar();
+        show(v, false);
+    }
+
+    // ------------------------------------------------------------------ selection and verse actions
+
+    private void toggle(int v) {
+        if (!sel.remove(v)) sel.add(v);
+        paint(v);
+        selBar.setVisibility(sel.isEmpty() ? View.GONE : View.VISIBLE);
+    }
+
+    private void clearSelection() {
+        Set<Integer> old = new TreeSet<>(sel);
+        sel.clear();
+        for (int v : old) paint(v);
+        selBar.setVisibility(View.GONE);
+    }
+
+    private void repaintSelected() {
+        marks = db.chapterMarks(book, chapter);
+        Set<Integer> old = new TreeSet<>(sel);
+        sel.clear();
+        for (int v : old) paint(v);
+        selBar.setVisibility(View.GONE);
+    }
+
+    private void toggleBookmark() {
+        boolean all = true;
+        for (int v : sel) { BibleData.Mark m = marks.get(v); if (m == null || !m.bookmark) all = false; }
+        for (int v : sel) db.setBookmark(book, chapter, v, !all);
+        Util.toast(this, all ? "Marcador quitado" : "Marcador guardado");
+        repaintSelected();
+    }
+
+    private void highlightDialog() {
+        final Dialog[] dlg = new Dialog[1];
+        LinearLayout box = BibleUi.column(this);
+        box.setPadding(dp(16), dp(8), dp(16), dp(8));
+        LinearLayout row = null;
+        for (int i = 1; i <= 8; i++) {
+            if (i % 4 == 1) { row = new LinearLayout(this); row.setGravity(Gravity.CENTER); box.addView(row); }
+            final int c = i;
+            View dot = new View(this);
+            dot.setBackground(Ui.round(this, BibleUi.highlight(this, i), 30));
+            dot.setOnClickListener(v -> { for (int s : sel) db.setHighlight(book, chapter, s, c); dlg[0].dismiss(); repaintSelected(); });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(52), dp(52));
+            lp.setMargins(dp(8), dp(8), dp(8), dp(8));
+            row.addView(dot, lp);
+        }
+        TextView under = BibleUi.button(this, "Subrayar", BibleUi.card(this), BibleUi.text(this), () -> { for (int s : sel) db.setHighlight(book, chapter, s, 9); dlg[0].dismiss(); repaintSelected(); });
+        TextView none = BibleUi.button(this, "Quitar resaltado", BibleUi.card(this), BibleUi.text(this), () -> { for (int s : sel) db.setHighlight(book, chapter, s, 0); dlg[0].dismiss(); repaintSelected(); });
+        LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(-1, -2);
+        bl.topMargin = dp(10);
+        box.addView(under, bl);
+        box.addView(none, bl);
+        dlg[0] = new Dlg(this).setTitle("Resaltar").setView(box).show();
+    }
+
+    private void noteDialog() {
+        if (sel.size() != 1) { Util.toast(this, "Elige un solo versículo para la nota"); return; }
+        final int v = sel.first();
+        BibleData.Mark m = marks.get(v);
+        EditText e = new EditText(this);
+        e.setText(m == null ? "" : m.note);
+        e.setHint("Escribe tu nota");
+        e.setMinLines(3);
+        e.setGravity(Gravity.TOP);
+        e.setTextColor(Look.text());
+        FrameLayout f = new FrameLayout(this);
+        f.setPadding(dp(20), dp(6), dp(20), 0);
+        f.addView(e, -1, -2);
+        Dlg d = new Dlg(this).setTitle(Bible.NAMES[book] + " " + chapter + ":" + v).setView(f)
+                .setPositiveButton("HECHO", (x, w) -> { db.setNote(book, chapter, v, e.getText().toString().trim()); repaintSelected(); });
+        if (m != null && !m.note.isEmpty()) d.setNeutralButton("ELIMINAR", (x, w) -> BibleUi.confirm(this, "¿Realmente quieres eliminar la nota?", () -> { db.setNote(book, chapter, v, ""); repaintSelected(); }));
+        d.setNegativeButton("CANCELAR", null).show();
+    }
+
+    private String reference() {
+        StringBuilder sb = new StringBuilder(Bible.NAMES[book] + " " + chapter + ":");
+        List<Integer> l = new ArrayList<>(sel);
+        int i = 0;
+        while (i < l.size()) {
+            int j = i;
+            while (j + 1 < l.size() && l.get(j + 1) == l.get(j) + 1) j++;
+            if (i > 0) sb.append(", ");
+            sb.append(l.get(i));
+            if (j > i) sb.append('-').append(l.get(j));
+            i = j + 1;
+        }
+        return sb.toString();
+    }
+
+    private String selectedText() {
+        StringBuilder sb = new StringBuilder(reference() + "\n");
+        for (int v : sel) sb.append(sel.size() > 1 ? v + " " : "").append(bible.text[book][chapter - 1][v - 1]).append('\n');
+        return sb.toString().trim() + "\n(" + subtitle.getText() + ")";
+    }
+
+    private void copy() {
+        ((ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Biblia", selectedText()));
+        Util.toast(this, "Copiado");
+    }
+
+    private void share() {
+        startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, selectedText()), "Compartir"));
+    }
+
+    // ------------------------------------------------------------------ audio
+
+    private void startAudio(int from) {
+        if (prefs.getBoolean("hideAudio", false)) return;
+        audioOn = true;
+        audio.play(bible.text[book][chapter - 1], from);
+        updateAudioBar();
+    }
+
+    private void speakingVerse(int v) {
+        int old = speaking;
+        speaking = v;
+        if (old > 0 && old <= vv.size() && vv.get(old - 1).getParent() != null) paint(old);
+        if (v > 0 && v <= vv.size() && vv.get(v - 1).getParent() != null) {
+            paint(v);
+            TextView t = vv.get(v - 1);
+            int top = t.getTop(), y = sv.getScrollY();
+            if (top < y || t.getBottom() > y + sv.getHeight() - dp(40)) sv.smoothScrollTo(0, Math.max(0, top - dp(80)));
+        }
+    }
+
+    private void audioEnded() {
+        speakingVerse(0);
+        if (!audioOn) return;
+        if (repeat) { startAudio(0); return; }
+        if (hasNext()) {
+            if (chapter < bible.chapters(book)) chapter++; else { book++; chapter = 1; }
+            show(0, false);
+            startAudio(0);
+        } else { audioOn = false; updateAudioBar(); }
+    }
+
+    private void updateAudioBar() {
+        audioBar.setVisibility(audioOn ? View.VISIBLE : View.GONE);
+        audioLabel.setText((audio.active() ? "Escuchando · " : "En pausa · ") + Bible.NAMES[book] + " " + chapter);
+        playBtn.setImageResource(audio.active() ? R.drawable.ic_pause : R.drawable.ic_play);
+        repeatBtn.setColorFilter(repeat ? Ui.BLUE : BibleUi.title(this));
+    }
+
+    // ------------------------------------------------------------------ menus and sections
+
+    private void openDrawer() {
+        drawer.open("Biblia", d -> {
+            d.section("LECTURA");
+            d.entry(R.drawable.ic_list, "Contenido", false, this::contents);
+            d.entry(R.drawable.ic_search, "Buscar", false, this::search);
+            d.entry(R.drawable.ic_bookmark, "Marcadores", false, () -> section(n -> BibleSections.marks(n, this, 0)));
+            d.entry(R.drawable.ic_highlighter, "Resaltados", false, () -> section(n -> BibleSections.marks(n, this, 1)));
+            d.entry(R.drawable.ic_note, "Notas", false, () -> section(n -> BibleSections.marks(n, this, 2)));
+            d.entry(R.drawable.ic_history, "Historial", false, () -> section(n -> BibleSections.history(n, this)));
+            d.section("HERRAMIENTAS");
+            d.entry(R.drawable.ic_calendar, "Planes de lectura", false, () -> section(n -> BiblePlans.list(n, (b, c) -> go(b, c, 0))));
+            d.entry(R.drawable.ic_heart, "Versos diarios", false, () -> section(BibleDaily::list));
+            if (!prefs.getBoolean("hideAudio", false)) d.entry(R.drawable.ic_volume, "Escuchar el capítulo", false, () -> startAudio(0));
+            d.entry(R.drawable.ic_settings, "Ajustes", false, () -> section(n -> BibleSections.settings(n, this, audio)));
+        });
+    }
+
+    private interface Screen { View make(BibleUi.Nav n); }
+
+    private void section(Screen s) {
+        BibleUi.Nav n = new BibleUi.Nav(this);
+        n.open(() -> s.make(n));
+    }
+
+    private void contents() { section(n -> BibleSections.contents(n, this)); }
+    private void search() { section(n -> BibleSections.search(n, this)); }
+
+    private void more() {
         new Ui.Menu(this).title("Biblia")
-                .add("Ir a un libro…", R.drawable.ic_list, this::chooseBook)
-                .add("Versión: " + Bible.TITLES[version], R.drawable.ic_book, this::chooseVersion)
-                .add("Mis marcadores y resaltados", R.drawable.ic_bookmark, this::myMarks)
-                .line()
-                .add("Letra más grande", R.drawable.ic_zoom_in, () -> resize(2))
-                .add("Letra más pequeña", R.drawable.ic_zoom_out, () -> resize(-2))
-                .add(serif ? "Letra sin serifa" : "Letra con serifa", R.drawable.ic_letters, () -> {
-                    serif = !serif;
-                    prefs.edit().putBoolean("serif", serif).apply();
-                    show(sv.getScrollY());
-                })
-                .line()
-                .add("Acerca de", R.drawable.ic_info, () -> new Dlg(this).setTitle(Bible.TITLES[version])
-                        .setMessage("Texto de dominio público, guardado dentro de la app: se lee sin internet.\n\n"
-                                + "La Reina-Valera es la traducción al español de Casiodoro de Reina (1569), revisada por Cipriano de Valera (1602) y por revisiones posteriores. "
-                                + "Estas versiones son de 1865 y 1909.")
-                        .setPositiveButton("Cerrar", null).show())
+                .add("Versión", R.drawable.ic_book, this::chooseVersion)
+                .add("Ajustes", R.drawable.ic_settings, () -> section(n -> BibleSections.settings(n, this, audio)))
                 .show();
     }
 
-    private void resize(int d) {
-        textSize = Math.max(13, Math.min(34, textSize + d));
-        prefs.edit().putInt("size", textSize).apply();
-        restyleAll();
+    // ------------------------------------------------------------------ Host
+
+    @Override public Bible bible() { return bible; }
+    @Override public int book() { return book; }
+    @Override public int chapter() { return chapter; }
+
+    @Override public void changed() {
+        int y = sv == null ? 0 : sv.getScrollY();
+        build();
+        show(0, false);
+        sv.post(() -> sv.scrollTo(0, y));
+        updateAudioBar();
     }
 
-    private void chooseVersion() {
-        new Dlg(this).setTitle("Versión").setSingleChoiceItems(Bible.TITLES, version, (d, i) -> {
+    @Override public void chooseVersion() {
+        new Dlg(this).setTitle("Versión").setSingleChoiceItems(Bible.TITLES, prefs.getInt("version", 0), (d, w) -> {
             d.dismiss();
-            if (i == version) return;
-            version = i;
-            prefs.edit().putInt("version", i).apply();
-            int y = sv.getScrollY();
-            load(y);
-        }).setNegativeButton("Cancelar", null).show();
-    }
-
-    private Dialog full(View content) {
-        Dialog d = new Dialog(this);
-        d.requestWindowFeature(Window.FEATURE_NO_TITLE);
-        d.setContentView(content);
-        Window w = d.getWindow();
-        w.setBackgroundDrawable(new ColorDrawable(Look.background()));
-        w.setLayout(-1, -1);
-        w.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
-        return d;
-    }
-
-    private LinearLayout screen(String name, Runnable back) {
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(0, dp(28), 0, 0);
-        LinearLayout h = new LinearLayout(this);
-        h.setGravity(Gravity.CENTER_VERTICAL);
-        h.setPadding(dp(4), 0, dp(12), 0);
-        h.addView(Ui.icon(this, R.drawable.ic_back, back), dp(48), dp(48));
-        TextView t = Ui.text(this, name, 20, Look.text(), Gravity.START);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
-        h.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
-        root.addView(h);
-        return root;
-    }
-
-    private LinearLayout grid(List<String> labels, int cols, int[] marked, java.util.function.IntConsumer click) {
-        LinearLayout g = new LinearLayout(this);
-        g.setOrientation(LinearLayout.VERTICAL);
-        g.setPadding(dp(12), 0, dp(12), 0);
-        for (int i = 0; i < labels.size(); i += cols) {
-            LinearLayout row = new LinearLayout(this);
-            for (int j = 0; j < cols; j++) {
-                int k = i + j;
-                if (k < labels.size()) {
-                    boolean on = marked != null && marked[0] == k;
-                    TextView t = Ui.text(this, labels.get(k), cols > 3 ? 16 : 15, on ? Color.WHITE : Look.text(), Gravity.CENTER);
-                    t.setSingleLine(true);
-                    t.setEllipsize(android.text.TextUtils.TruncateAt.END);
-                    t.setBackground(Ui.round(this, on ? Ui.BLUE : Look.card(), 16));
-                    t.setPadding(dp(4), dp(cols > 3 ? 14 : 16), dp(4), dp(cols > 3 ? 14 : 16));
-                    t.setOnClickListener(v -> click.accept(k));
-                    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);
-                    lp.setMargins(dp(4), dp(4), dp(4), dp(4));
-                    row.addView(t, lp);
-                } else row.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
+            try {
+                bible = Bible.load(this, Bible.FILES[w]);
+                prefs.edit().putInt("version", w).apply();
+                if (chapter > bible.chapters(book)) chapter = 1;
+                audio.stop();
+                audioOn = false;
+                changed();
+            } catch (Exception e) {
+                Util.toast(this, "No se pudo abrir esa versión");
             }
-            g.addView(row);
+        }).show();
+    }
+
+    @Override public void backup(boolean export) {
+        try {
+            if (export) startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/json")
+                    .putExtra(Intent.EXTRA_TITLE, "biblia_archivitos.json"), REQ_EXPORT);
+            else startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), REQ_IMPORT);
+        } catch (Exception e) {
+            Util.toast(this, "No se pudo abrir el selector de archivos");
         }
-        return g;
     }
 
-    private void chooseBook() {
-        if (bible == null) return;
-        Dialog[] dl = new Dialog[1];
-        LinearLayout root = screen("Libros", () -> dl[0].dismiss());
-        ScrollView s = new ScrollView(this);
-        LinearLayout col = new LinearLayout(this);
-        col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(0, 0, 0, dp(24));
-        String[] parts = {"Antiguo Testamento", "Nuevo Testamento"};
-        int[][] range = {{0, 39}, {39, 66}};
-        for (int p = 0; p < 2; p++) {
-            TextView h = Ui.text(this, parts[p], 14, Ui.BLUE, Gravity.START);
-            h.setTypeface(Typeface.DEFAULT_BOLD);
-            h.setPadding(dp(20), dp(16), dp(20), dp(6));
-            col.addView(h);
-            List<String> names = new ArrayList<>();
-            for (int b = range[p][0]; b < range[p][1]; b++) names.add(Bible.NAMES[b]);
-            final int base = range[p][0];
-            col.addView(grid(names, 3, new int[]{book - base}, i -> chooseChapter(dl[0], base + i)));
-        }
-        s.addView(col, -1, -2);
-        root.addView(s, new LinearLayout.LayoutParams(-1, 0, 1));
-        dl[0] = full(root);
-        dl[0].show();
-    }
-
-    private void chooseChapter(Dialog parent, int b) {
-        LinearLayout root = screen(Bible.NAMES[b], parent::dismiss);
-        TextView h = Ui.text(this, "Elige el capítulo", 14, Ui.BLUE, Gravity.START);
-        h.setPadding(dp(20), dp(12), dp(20), dp(6));
-        root.addView(h);
-        ScrollView s = new ScrollView(this);
-        List<String> nums = new ArrayList<>();
-        for (int c = 1; c <= bible.chapters(b); c++) nums.add(String.valueOf(c));
-        LinearLayout g = grid(nums, 5, new int[]{b == book ? chapter - 1 : -1}, i -> { parent.dismiss(); go(b, i + 1, 0); });
-        g.setPadding(dp(12), 0, dp(12), dp(24));
-        s.addView(g, -1, -2);
-        root.addView(s, new LinearLayout.LayoutParams(-1, 0, 1));
-        Dialog d = full(root);
-        d.show();
-        parent.setOnDismissListener(x -> d.dismiss());
-    }
-
-    // ------------------------------------------------------------------ search
-
-    private void search() {
-        if (bible == null) return;
-        Dialog[] dl = new Dialog[1];
-        LinearLayout root = screen("Buscar", () -> dl[0].dismiss());
-        EditText et = new EditText(this);
-        et.setHint("Una palabra, varias palabras o una cita (Juan 3:16)");
-        et.setHintTextColor(0xFF999999);
-        et.setTextColor(Look.text());
-        et.setSingleLine(true);
-        et.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
-        et.setBackground(Ui.round(this, Look.card(), 24));
-        et.setPadding(dp(18), dp(12), dp(18), dp(12));
-        LinearLayout.LayoutParams ep = new LinearLayout.LayoutParams(-1, -2);
-        ep.setMargins(dp(16), dp(4), dp(16), dp(8));
-        root.addView(et, ep);
-        TextView info = Ui.text(this, "", 13, 0xFF999999, Gravity.START);
-        info.setPadding(dp(20), 0, dp(20), dp(6));
-        root.addView(info);
-        ScrollView s = new ScrollView(this);
-        LinearLayout res = new LinearLayout(this);
-        res.setOrientation(LinearLayout.VERTICAL);
-        res.setPadding(dp(12), 0, dp(12), dp(24));
-        s.addView(res, -1, -2);
-        root.addView(s, new LinearLayout.LayoutParams(-1, 0, 1));
-        final Runnable[] pending = {null};
-        final int[] seq = {0};
-        Runnable run = () -> {
-            String q = et.getText().toString().trim();
-            final int my = ++seq[0];
-            if (q.length() < 2) { res.removeAllViews(); info.setText(""); return; }
-            info.setText("Buscando…");
-            new Thread(() -> {
-                int[] r = bible.reference(q);
-                List<Bible.Hit> hits = bible.search(q, 300);
-                runOnUiThread(() -> {
-                    if (my != seq[0]) return;
-                    res.removeAllViews();
-                    if (r != null) {
-                        View row = hitRow(ref(r[0], r[1], r[2]), "Ir a esta cita", () -> { dl[0].dismiss(); go(r[0], r[1], r[2]); });
-                        res.addView(row);
+    @Override protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (res != RESULT_OK || data == null || data.getData() == null) return;
+        Uri u = data.getData();
+        try {
+            if (req == REQ_EXPORT) {
+                try (OutputStream o = getContentResolver().openOutputStream(u)) { o.write(BibleBackup.export(this).getBytes(StandardCharsets.UTF_8)); }
+                Util.toast(this, "Copia guardada");
+            } else if (req == REQ_IMPORT) {
+                ByteArrayOutputStream bo = new ByteArrayOutputStream();
+                try (InputStream in = getContentResolver().openInputStream(u)) {
+                    byte[] buf = new byte[1 << 16];
+                    int n;
+                    while ((n = in.read(buf)) > 0) { bo.write(buf, 0, n); if (bo.size() > 30 << 20) throw new Exception("Archivo demasiado grande"); }
+                }
+                final String json = bo.toString("UTF-8");
+                LinearLayout box = BibleUi.column(this);
+                box.setPadding(dp(20), dp(6), dp(20), 0);
+                CheckBox st = new CheckBox(this);
+                st.setText("Cargar también los ajustes");
+                st.setChecked(true);
+                st.setTextColor(Look.text());
+                CheckBox wipe = new CheckBox(this);
+                wipe.setText("Borrar antes mis datos actuales");
+                wipe.setTextColor(Look.text());
+                box.addView(st);
+                box.addView(wipe);
+                new Dlg(this).setTitle("Importar copia").setView(box).setPositiveButton("CARGAR", (d, w) -> {
+                    try {
+                        String msg = BibleBackup.restore(this, json, wipe.isChecked(), st.isChecked());
+                        Util.toast(this, msg);
+                        changed();
+                    } catch (Exception e) {
+                        Util.toast(this, "No se pudo cargar: " + e.getMessage());
                     }
-                    for (Bible.Hit h : hits) res.addView(hitRow(ref(h.book, h.chapter, h.verse), h.text, () -> { dl[0].dismiss(); go(h.book, h.chapter, h.verse); }));
-                    info.setText(hits.isEmpty() ? (r == null ? "Sin resultados" : "") : hits.size() >= 300 ? "300 o más resultados; escribe más palabras para afinar" : hits.size() + (hits.size() == 1 ? " resultado" : " resultados"));
-                });
-            }).start();
-        };
-        et.addTextChangedListener(new TextWatcher() {
-            public void beforeTextChanged(CharSequence a, int b, int c, int d) { }
-            public void onTextChanged(CharSequence a, int b, int c, int d) { }
-            public void afterTextChanged(Editable e) {
-                if (pending[0] != null) ui.removeCallbacks(pending[0]);
-                pending[0] = run;
-                ui.postDelayed(run, 400);
+                }).setNegativeButton("CANCELAR", null).show();
             }
-        });
-        et.setOnEditorActionListener((v, a, e) -> { run.run(); return true; });
-        dl[0] = full(root);
-        dl[0].show();
-        et.requestFocus();
-        dl[0].getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE | android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
-    }
-
-    private View hitRow(String ref, String text, Runnable go) {
-        LinearLayout l = new LinearLayout(this);
-        l.setOrientation(LinearLayout.VERTICAL);
-        l.setBackground(Ui.round(this, Look.card(), 16));
-        l.setPadding(dp(16), dp(12), dp(16), dp(12));
-        TextView r = Ui.text(this, ref, 15, Ui.BLUE, Gravity.START);
-        r.setTypeface(Typeface.DEFAULT_BOLD);
-        l.addView(r);
-        TextView t = Ui.text(this, text, 15, Look.text(), Gravity.START);
-        t.setMaxLines(3);
-        t.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        t.setPadding(0, dp(3), 0, 0);
-        l.addView(t);
-        l.setOnClickListener(v -> go.run());
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.setMargins(dp(4), dp(4), dp(4), dp(4));
-        l.setLayoutParams(lp);
-        return l;
-    }
-
-    // ------------------------------------------------------------------ my marks
-
-    private void myMarks() {
-        if (bible == null) return;
-        Dialog[] dl = new Dialog[1];
-        LinearLayout root = screen("Mis marcadores", () -> dl[0].dismiss());
-        ScrollView s = new ScrollView(this);
-        LinearLayout col = new LinearLayout(this);
-        col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(dp(12), 0, dp(12), dp(24));
-        s.addView(col, -1, -2);
-        root.addView(s, new LinearLayout.LayoutParams(-1, 0, 1));
-        fillMarks(col, dl);
-        dl[0] = full(root);
-        dl[0].show();
-    }
-
-    private void fillMarks(LinearLayout col, Dialog[] dl) {
-        col.removeAllViews();
-        List<String[]> all = new ArrayList<>();
-        for (String s : marks("bm")) all.add(new String[]{"bm", s});
-        for (String s : marks("hl")) all.add(new String[]{"hl", s});
-        all.sort((a, b) -> {
-            String[] x = a[1].split(":"), y = b[1].split(":");
-            for (int i = 0; i < 3; i++) { int d = Integer.parseInt(x[i]) - Integer.parseInt(y[i]); if (d != 0) return d; }
-            return a[0].compareTo(b[0]);
-        });
-        if (all.isEmpty()) {
-            TextView e = Ui.text(this, "Aún no tienes marcadores ni resaltados.\nToca un versículo para seleccionarlo y elige Marcador o Resaltar.", 15, 0xFF999999, Gravity.CENTER);
-            e.setPadding(dp(24), dp(60), dp(24), 0);
-            col.addView(e);
-            return;
+        } catch (Exception e) {
+            Util.toast(this, "Error: " + e.getMessage());
         }
-        for (String[] m : all) {
-            String[] p = m[1].split(":");
-            int b = Integer.parseInt(p[0]), c = Integer.parseInt(p[1]), v = Integer.parseInt(p[2]);
-            String t = c <= bible.text[b].length && v <= bible.text[b][c - 1].length ? bible.text[b][c - 1][v - 1] : "";
-            LinearLayout row = new LinearLayout(this);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setBackground(Ui.round(this, m[0].equals("hl") ? (HL[Integer.parseInt(p[3])] & 0x00FFFFFF) | 0x44000000 : Look.card(), 16));
-            row.setPadding(dp(16), dp(10), dp(6), dp(10));
-            LinearLayout w = new LinearLayout(this);
-            w.setOrientation(LinearLayout.VERTICAL);
-            TextView r = Ui.text(this, (m[0].equals("bm") ? "★ " : "▍") + ref(b, c, v), 15, Ui.BLUE, Gravity.START);
-            r.setTypeface(Typeface.DEFAULT_BOLD);
-            w.addView(r);
-            TextView tx = Ui.text(this, t, 14, Look.text(), Gravity.START);
-            tx.setMaxLines(2);
-            tx.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            w.addView(tx);
-            row.addView(w, new LinearLayout.LayoutParams(0, -2, 1));
-            row.addView(Ui.icon(this, R.drawable.ic_close, () -> {
-                Set<String> set = marks(m[0]);
-                set.remove(m[1]);
-                prefs.edit().putStringSet(m[0], set).apply();
-                fillMarks(col, dl);
-                if (bible != null) show(sv.getScrollY());
-            }), dp(44), dp(44));
-            row.setOnClickListener(x -> { dl[0].dismiss(); go(b, c, v); });
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-            lp.setMargins(dp(4), dp(4), dp(4), dp(4));
-            col.addView(row, lp);
-        }
-    }
-
-    @Override public void onBackPressed() {
-        if (!sel.isEmpty()) clearSel(); else super.onBackPressed();
     }
 }
