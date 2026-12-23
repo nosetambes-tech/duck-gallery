@@ -83,6 +83,11 @@ public class DocsActivity extends Activity {
     private EditText editor;
     private boolean dirty;
     private float textSize = 16;
+    private final ArrayList<String> hist = new ArrayList<>();
+    private final ArrayList<Integer> histCur = new ArrayList<>();
+    private int hpos;
+    private boolean silent;
+    private long lastEdit;
 
     private int dp(float v) { return Ui.dp(this, v); }
 
@@ -514,11 +519,11 @@ public class DocsActivity extends Activity {
     private void drawToolbar() {
         toolbar.removeAllViews();
         if (!annotating) {
-            bar(R.drawable.ic_edit, "Anotar", () -> setAnnotating(true));
+            bar(R.drawable.ic_title, "Escribir", () -> { tool = 2; setAnnotating(true); });
+            bar(R.drawable.ic_edit, "Dibujar", () -> { tool = 0; setAnnotating(true); });
             bar(R.drawable.ic_pages, "Páginas", this::pagesMenu);
             bar(R.drawable.ic_night, night ? "Claro" : "Noche", () -> { night = !night; prefs.edit().putBoolean("night", night).apply(); applyNight(); drawToolbar(); });
             bar(R.drawable.ic_save, "Guardar", this::saveDialog);
-            bar(R.drawable.ic_send, "Enviar", () -> exportThen(f -> sharePdf(f)));
         } else {
             bar(R.drawable.ic_edit, "Lápiz", () -> { tool = 0; drawToolbar(); }, tool == 0);
             bar(R.drawable.ic_highlighter, "Resaltar", () -> { tool = 1; drawToolbar(); }, tool == 1);
@@ -567,7 +572,7 @@ public class DocsActivity extends Activity {
                 .add("Enviar", R.drawable.ic_send, () -> exportThen(this::sharePdf))
                 .add("Información", R.drawable.ic_info, () -> new Dlg(this).setTitle(docName)
                         .setMessage(order.size() + " páginas\n" + size(doc.length()) + "\n\n" + doc.getPath()
-                                + "\n\nLas anotaciones y cambios de páginas se guardan en una copia nueva; el original no se toca.")
+                                + "\n\nAl guardar puedes elegir entre reemplazar el original o hacer una copia nueva.")
                         .setPositiveButton("Cerrar", null).show())
                 .show();
     }
@@ -662,7 +667,7 @@ public class DocsActivity extends Activity {
         canvasView.setVisibility(on ? View.VISIBLE : View.GONE);
         zoom.setVisibility(on ? View.GONE : View.VISIBLE);
         drawToolbar();
-        if (on) Util.toast(this, "Dibuja sobre la página. El zoom se activa al terminar.");
+        if (on) Util.toast(this, tool == 2 ? "Toca la página para escribir. Toca un texto para editarlo o arrástralo para moverlo." : "Dibuja sobre la página. El zoom se activa al terminar.");
         showPage();
     }
 
@@ -723,7 +728,9 @@ public class DocsActivity extends Activity {
     private final class Canvas2 extends View {
         Bitmap bmp;
         List<Ann> list = new ArrayList<>();
-        Ann live;
+        Ann live, drag;
+        float offX, offY, oldX, oldY;
+        boolean moved;
         final RectF rect = new RectF();
         ColorFilter filter;
         final Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG);
@@ -763,7 +770,12 @@ public class DocsActivity extends Activity {
             switch (e.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
                     getParent().requestDisallowInterceptTouchEvent(true);
-                    if (tool == 2) { askText(nx, ny, idx); return true; }
+                    if (tool == 2) {
+                        drag = hitText(nx, ny, idx);
+                        if (drag == null) { askText(nx, ny, idx); return true; }
+                        offX = nx - drag.x; offY = ny - drag.y; oldX = drag.x; oldY = drag.y; moved = false;
+                        return true;
+                    }
                     if (tool == 3) { erase(nx, ny, idx); return true; }
                     live = new Ann();
                     live.type = tool;
@@ -773,11 +785,29 @@ public class DocsActivity extends Activity {
                     invalidate();
                     return true;
                 case MotionEvent.ACTION_MOVE:
-                    if (live != null) { live.pts.add(new float[]{nx, ny}); invalidate(); }
+                    if (drag != null) {
+                        if (Math.abs(drag.x - (nx - offX)) + Math.abs(drag.y - (ny - offY)) > 0.004f || moved) {
+                            moved = true;
+                            drag.x = nx - offX;
+                            drag.y = ny - offY;
+                            invalidate();
+                        }
+                    } else if (live != null) { live.pts.add(new float[]{nx, ny}); invalidate(); }
                     else if (tool == 3) erase(nx, ny, idx);
                     return true;
                 case MotionEvent.ACTION_UP:
                 case MotionEvent.ACTION_CANCEL:
+                    if (drag != null) {
+                        final Ann d = drag;
+                        drag = null;
+                        if (moved) {
+                            final float ox = oldX, oy = oldY;
+                            edited = true;
+                            undo.add(() -> { d.x = ox; d.y = oy; });
+                            invalidate();
+                        } else editText(d);
+                        return true;
+                    }
                     if (live != null) {
                         final Ann done = live;
                         live = null;
@@ -793,13 +823,7 @@ public class DocsActivity extends Activity {
         }
 
         void askText(float nx, float ny, int idx) {
-            Util.ask(DocsActivity.this, "Escribir en la página", null, "Texto", "Añadir", "", s -> {
-                if (s.trim().isEmpty()) return;
-                Ann a = new Ann();
-                a.type = 2;
-                a.color = color;
-                a.width = 0.03f;
-                a.text = s;
+            textDialog(null, a -> {
                 a.x = nx;
                 a.y = ny;
                 List<Ann> l = annsOf(idx);
@@ -807,7 +831,44 @@ public class DocsActivity extends Activity {
                 edited = true;
                 undo.add(() -> l.remove(a));
                 invalidate();
+            }, null);
+        }
+
+        void editText(Ann a) {
+            final int idx = order.get(pos);
+            textDialog(a, done -> {
+                edited = true;
+                invalidate();
+            }, () -> {
+                final List<Ann> l = annsOf(idx);
+                final int at = l.indexOf(a);
+                l.remove(a);
+                undo.add(() -> l.add(Math.min(Math.max(at, 0), l.size()), a));
+                edited = true;
+                invalidate();
             });
+        }
+
+        /** Text that was already written on the page (tap to edit, drag to move). */
+        Ann hitText(float nx, float ny, int idx) {
+            List<Ann> l = annsOf(idx);
+            fitRect();
+            float W = rect.width(), H = rect.height();
+            Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+            for (int i = l.size() - 1; i >= 0; i--) {
+                Ann a = l.get(i);
+                if (a.type != 2) continue;
+                p.setTextSize(a.width * W);
+                String[] lines = a.text.split("\n");
+                float w = 0;
+                for (String ln : lines) w = Math.max(w, p.measureText(ln));
+                float sz = a.width * W;
+                float left = a.x * W - sz * 0.3f, right = a.x * W + w + sz * 0.3f;
+                float top = a.y * H - sz * 1.1f, bottom = a.y * H + (lines.length - 1) * sz * 1.2f + sz * 0.45f;
+                float tx = nx * W, ty = ny * H;
+                if (tx >= left && tx <= right && ty >= top && ty <= bottom) return a;
+            }
+            return null;
         }
 
         void erase(float nx, float ny, int idx) {
@@ -827,6 +888,61 @@ public class DocsActivity extends Activity {
                 }
             }
         }
+    }
+
+    /** Write or edit a text on the page: the words, the size and (when it already exists) delete. */
+    private void textDialog(Ann existing, java.util.function.Consumer<Ann> ok, Runnable delete) {
+        final float[] sizes = {0.022f, 0.032f, 0.048f};
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(22), dp(8), dp(22), 0);
+        final EditText e = new EditText(this);
+        e.setHint("Escribe aquí");
+        e.setMinLines(2);
+        e.setGravity(Gravity.TOP);
+        e.setTextColor(Look.text());
+        e.setHintTextColor(GREY);
+        e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        if (existing != null) e.setText(existing.text);
+        box.addView(e, -1, -2);
+        final RadioGroup g = new RadioGroup(this);
+        g.setOrientation(RadioGroup.HORIZONTAL);
+        String[] names = {"Pequeña", "Mediana", "Grande"};
+        int cur = 1;
+        if (existing != null) for (int i = 0; i < 3; i++) if (Math.abs(existing.width - sizes[i]) < 0.002f) cur = i;
+        if (existing != null && Math.abs(existing.width - sizes[cur]) >= 0.002f) cur = existing.width < 0.027f ? 0 : existing.width < 0.04f ? 1 : 2;
+        for (int i = 0; i < 3; i++) {
+            RadioButton r = new RadioButton(this);
+            r.setText(names[i]);
+            r.setTextColor(Look.text());
+            r.setId(100 + i);
+            g.addView(r);
+        }
+        g.check(100 + cur);
+        box.addView(g);
+        Dlg d = new Dlg(this).setTitle(existing == null ? "Escribir en la página" : "Editar texto").setView(box)
+                .setPositiveButton("HECHO", (x, w) -> {
+                    String t = e.getText().toString();
+                    if (t.trim().isEmpty()) { if (existing != null && delete != null) delete.run(); return; }
+                    float sz = sizes[Math.max(0, Math.min(2, g.getCheckedRadioButtonId() - 100))];
+                    if (existing == null) {
+                        Ann a = new Ann();
+                        a.type = 2;
+                        a.color = color;
+                        a.width = sz;
+                        a.text = t;
+                        ok.accept(a);
+                    } else {
+                        final String ot = existing.text;
+                        final float ow = existing.width;
+                        existing.text = t;
+                        existing.width = sz;
+                        undo.add(() -> { existing.text = ot; existing.width = ow; });
+                        ok.accept(existing);
+                    }
+                });
+        if (existing != null) d.setNeutralButton("ELIMINAR", (x, w) -> { if (delete != null) delete.run(); });
+        d.setNegativeButton("CANCELAR", null).show();
     }
 
     // ---- Pages ----
@@ -929,6 +1045,36 @@ public class DocsActivity extends Activity {
     }
 
     private void saveDialog() {
+        if (origin != null && origin.canWrite() && origin.getPath().startsWith(Util.ROOT.getPath())) {
+            new Dlg(this).setTitle("Guardar").setMessage("Las páginas se guardan como imágenes: el texto escrito queda dibujado en la página, y el texto original del PDF ya no se podrá seleccionar.")
+                    .setPositiveButton("SOBRE EL ORIGINAL", (d, w) -> saveOver())
+                    .setNegativeButton("COPIA NUEVA", (d, w) -> saveCopy())
+                    .setNeutralButton("CANCELAR", null).show();
+        } else saveCopy();
+    }
+
+    private void saveOver() {
+        final File tmp = new File(new File(getCacheDir(), "docs"), "guardando.pdf");
+        tmp.getParentFile().mkdirs();
+        final File target = origin;
+        Work.run(this, "Guardando PDF", p -> buildPdf(tmp), err -> {
+            if (err != null) { Util.toast(this, "No se pudo guardar: " + Work.message(err)); return; }
+            closePdf();
+            try (InputStream in = new FileInputStream(tmp); OutputStream out = new FileOutputStream(target)) {
+                byte[] b = new byte[1 << 16];
+                int n;
+                while ((n = in.read(b)) > 0) out.write(b, 0, n);
+                Util.scan(this, target);
+                Util.toast(this, "Guardado en " + target.getName());
+            } catch (IOException e) {
+                Util.toast(this, "No se pudo escribir sobre el original. Usa «Copia nueva».");
+            }
+            tmp.delete();
+            show(target, target);
+        });
+    }
+
+    private void saveCopy() {
         String base = docName.replaceAll("\\.pdf$", "");
         Util.ask(this, "Guardar como", "Se crea un PDF nuevo (las páginas se guardan como imágenes). El original no cambia.", "Nombre", "Guardar", base + (edited ? "_editado" : "_copia"), s -> {
             String n = s.trim().replaceAll("[\\\\/:*?\"<>|]", "_");
@@ -988,7 +1134,7 @@ public class DocsActivity extends Activity {
         if (annotating) { setAnnotating(false); return; }
         if (edited) {
             new Dlg(this).setMessage("Tienes cambios sin guardar en este documento.")
-                    .setPositiveButton("Guardar copia", (d, w) -> saveDialog())
+                    .setPositiveButton("Guardar", (d, w) -> saveDialog())
                     .setNegativeButton("Salir sin guardar", (d, w) -> home())
                     .setNeutralButton("Seguir", null).show();
         } else home();
@@ -1038,10 +1184,16 @@ public class DocsActivity extends Activity {
         editor.setGravity(Gravity.TOP | Gravity.START);
         editor.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         editor.setPadding(dp(20), dp(18), dp(20), dp(18));
+        hist.clear();
+        histCur.clear();
+        hist.add(content);
+        histCur.add(content.length());
+        hpos = 0;
         final TextView counter = Ui.text(this, "", 12, GREY, Gravity.END);
         editor.addTextChangedListener(new TextWatcher() {
             public void beforeTextChanged(CharSequence x, int a, int b, int c) { }
             public void onTextChanged(CharSequence x, int a, int b, int c) {
+                if (!silent) remember(x.toString(), editor.getSelectionEnd());
                 dirty = true;
                 String t = x.toString().trim();
                 counter.setText((t.isEmpty() ? 0 : t.split("\\s+").length) + " palabras  ·  " + x.length() + " caracteres");
@@ -1063,10 +1215,35 @@ public class DocsActivity extends Activity {
         page.addView(sheet, shl);
         makeToolbar(page);
         bar(R.drawable.ic_search, "Buscar", this::findDialog);
-        bar(R.drawable.ic_zoom_in, "Letra +", () -> size(1));
-        bar(R.drawable.ic_zoom_out, "Letra −", () -> size(-1));
+        bar(R.drawable.ic_undo, "Deshacer", () -> step(-1));
+        bar(R.drawable.ic_redo, "Rehacer", () -> step(1));
         bar(R.drawable.ic_save, "Guardar", this::saveText);
         bar(R.drawable.ic_send, "Enviar", this::shareText);
+    }
+
+    /** Keeps the steps of the text so Deshacer and Rehacer work; fast typing counts as one step. */
+    private void remember(String t, int cur) {
+        while (hist.size() > hpos + 1) { hist.remove(hist.size() - 1); histCur.remove(histCur.size() - 1); }
+        long now = System.currentTimeMillis();
+        if (now - lastEdit < 700 && hpos > 0) { hist.set(hpos, t); histCur.set(hpos, cur); }
+        else {
+            hist.add(t);
+            histCur.add(cur);
+            hpos++;
+            if (hist.size() > 200) { hist.remove(0); histCur.remove(0); hpos--; }
+        }
+        lastEdit = now;
+    }
+
+    private void step(int d) {
+        int to = hpos + d;
+        if (to < 0 || to >= hist.size()) { Util.toast(this, d < 0 ? "No hay nada que deshacer" : "No hay nada que rehacer"); return; }
+        hpos = to;
+        lastEdit = 0;
+        silent = true;
+        editor.setText(hist.get(hpos));
+        editor.setSelection(Math.min(histCur.get(hpos), editor.length()));
+        silent = false;
     }
 
     private void size(int d) {
@@ -1080,6 +1257,8 @@ public class DocsActivity extends Activity {
                 .add("Guardar", R.drawable.ic_save, this::saveText)
                 .add("Guardar como…", R.drawable.ic_save, this::saveTextAs)
                 .add("Buscar y reemplazar", R.drawable.ic_search, this::findDialog)
+                .add("Letra más grande", R.drawable.ic_zoom_in, () -> size(1))
+                .add("Letra más pequeña", R.drawable.ic_zoom_out, () -> size(-1))
                 .add("Conteo de palabras", R.drawable.ic_info, () -> {
                     String t = editor.getText().toString().trim();
                     int words = t.isEmpty() ? 0 : t.split("\\s+").length;
