@@ -90,6 +90,9 @@ public class MainActivity extends Activity {
         list.setSelector(android.R.color.transparent);
         list.setClipToPadding(false);
         list.setPadding(0, 0, 0, dp(96));
+        list.setSmoothScrollbarEnabled(false); // cheaper scrolling with rows of different heights
+        list.setScrollingCacheEnabled(false);
+        list.setAnimationCacheEnabled(false);
         adapter = new Rows();
         list.setAdapter(adapter);
         list.setOnDragListener((v, e) -> {
@@ -461,43 +464,67 @@ public class MainActivity extends Activity {
         } else addRows(files, columns(), false);
     }
 
-    private View listLine(File f) {
-        LinearLayout r = new LinearLayout(this);
-        r.setGravity(Gravity.CENTER_VERTICAL);
-        r.setPadding(dp(14), dp(6), dp(14), dp(6));
-        boolean on = selected.contains(f);
-        if (on) r.setBackground(round(Look.active(), 18));
-        ImageView im = new ImageView(this);
-        im.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        im.setClipToOutline(true);
-        im.setBackground(round(Look.card(), 14));
-        File shown = f;
-        if (f.isDirectory()) {
-            Library.Info info = loaded ? library.info(f) : null;
-            shown = info != null ? info.cover : null;
-        }
-        if (shown != null) Thumbs.load(im, shown, shown.lastModified(), dp(120));
-        else { im.setImageResource(R.drawable.ic_folder); im.setColorFilter(0xFF999999); im.setPadding(dp(14), dp(14), dp(14), dp(14)); }
-        r.addView(im, dp(58), dp(58));
-        LinearLayout w = new LinearLayout(this);
-        w.setOrientation(LinearLayout.VERTICAL);
-        w.setPadding(dp(14), 0, dp(8), 0);
-        TextView t = text(f.isDirectory() ? name(f) : f.getName(), 16, Gravity.START);
-        t.setMaxLines(1);
-        t.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
-        w.addView(t);
-        String sub;
-        if (f.isDirectory()) {
-            Library.Info info = loaded ? library.info(f) : null;
-            sub = info == null ? "" : info.total + (info.total == 1 ? " elemento" : " elementos");
+    private static final class ListCell {
+        ImageView image;
+        TextView title, sub;
+        View mark;
+    }
+
+    private static final SimpleDateFormat LIST_DATE = new SimpleDateFormat("d MMM yyyy", new Locale("es", "CO"));
+
+    /** One line of the list layout. The line is reused while scrolling, so only its contents change. */
+    private View listLine(File f, View old) {
+        LinearLayout r;
+        ListCell c;
+        if (old instanceof LinearLayout && old.getTag() instanceof ListCell) {
+            r = (LinearLayout) old;
+            c = (ListCell) old.getTag();
         } else {
-            sub = Formatter.formatFileSize(this, f.length()) + "  ·  " + new SimpleDateFormat("d MMM yyyy", new Locale("es", "CO")).format(new Date(dateOf(f)));
+            r = new LinearLayout(this);
+            c = new ListCell();
+            r.setGravity(Gravity.CENTER_VERTICAL);
+            r.setPadding(dp(14), dp(6), dp(14), dp(6));
+            c.image = new ImageView(this);
+            c.image.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            c.image.setClipToOutline(true);
+            c.image.setBackground(round(Look.card(), 14));
+            r.addView(c.image, dp(58), dp(58));
+            LinearLayout w = new LinearLayout(this);
+            w.setOrientation(LinearLayout.VERTICAL);
+            w.setPadding(dp(14), 0, dp(8), 0);
+            c.title = text("", 16, Gravity.START);
+            c.title.setMaxLines(1);
+            c.title.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+            w.addView(c.title);
+            c.sub = text("", 12, Gravity.START);
+            c.sub.setTextColor(0xFF999999);
+            w.addView(c.sub);
+            r.addView(w, new LinearLayout.LayoutParams(0, -2, 1));
+            c.mark = circle(false, Look.text(), Look.background());
+            r.addView(c.mark, dp(26), dp(26));
+            r.setTag(c);
         }
-        TextView s = text(sub, 12, Gravity.START);
-        s.setTextColor(0xFF999999);
-        w.addView(s);
-        r.addView(w, new LinearLayout.LayoutParams(0, -2, 1));
-        if (selecting) r.addView(circle(on, Look.text(), Look.background()), dp(26), dp(26));
+        final boolean on = selected.contains(f);
+        r.setBackground(on ? round(Look.active(), 18) : null);
+        final boolean dir = f.isDirectory();
+        File shown = f;
+        Library.Info info = dir && loaded ? library.info(f) : null;
+        if (dir) shown = info != null ? info.cover : null;
+        if (shown != null) {
+            c.image.clearColorFilter();
+            c.image.setPadding(0, 0, 0, 0);
+            Thumbs.load(c.image, shown, stamp(shown), dp(120));
+        } else {
+            c.image.setTag(null);
+            c.image.setImageResource(R.drawable.ic_folder);
+            c.image.setColorFilter(0xFF999999);
+            c.image.setPadding(dp(14), dp(14), dp(14), dp(14));
+        }
+        c.title.setText(dir ? name(f) : f.getName());
+        c.sub.setText(dir ? (info == null ? "" : info.total + (info.total == 1 ? " elemento" : " elementos"))
+                : Formatter.formatFileSize(this, f.length()) + "  ·  " + LIST_DATE.format(new Date(dateOf(f))));
+        c.mark.setVisibility(selecting ? View.VISIBLE : View.GONE);
+        if (selecting) styleCircle((TextView) c.mark, on, Look.text(), Look.background());
         r.setOnClickListener(v -> tap(f));
         r.setOnLongClickListener(v -> { toggle(f); return true; });
         return r;
@@ -2347,10 +2374,10 @@ public class MainActivity extends Activity {
         public long getItemId(int i) { return i; }
 
         // Photo rows and album rows are reused while scrolling; the few other rows are not.
-        @Override public int getViewTypeCount() { return 2; }
+        @Override public int getViewTypeCount() { return 4; }
         @Override public int getItemViewType(int i) {
             Row r = rows.get(i);
-            return r.files == null ? IGNORE_ITEM_VIEW_TYPE : r.cards ? 1 : 0;
+            return r.listFile != null ? 3 : r.files == null ? IGNORE_ITEM_VIEW_TYPE : r.cards ? 1 : r.mosaic != 0 ? 2 : 0;
         }
 
         public View getView(int i, View old, ViewGroup parent) {
@@ -2374,17 +2401,32 @@ public class MainActivity extends Activity {
                 line.setOnClickListener(v -> selectGroup(r.group));
                 return line;
             }
-            if (r.listFile != null) return listLine(r.listFile);
-            if (r.mosaic != 0) return mosaicLine(r, parent);
+            if (r.listFile != null) return listLine(r.listFile, old);
+            if (r.mosaic != 0) return mosaicLine(r, old, parent);
             return gridLine(r, old, parent);
         }
 
-        private View mosaicLine(Row r, ViewGroup parent) {
+        @SuppressWarnings("unchecked")
+        private View mosaicLine(Row r, View old, ViewGroup parent) {
             int cols = r.mcols;
             int gap = dp(3);
             int u = parent.getWidth() / cols;
             int tall = r.mosaic == 1 ? 2 : 1;
-            FrameLayout box = new FrameLayout(MainActivity.this);
+            FrameLayout box;
+            List<Cell> cells;
+            if (old instanceof FrameLayout && old.getTag() instanceof List) {
+                box = (FrameLayout) old;
+                cells = (List<Cell>) old.getTag();
+            } else { // built once, then reused while scrolling
+                box = new FrameLayout(MainActivity.this);
+                cells = new ArrayList<>();
+                for (int k = 0; k < 9; k++) {
+                    Cell c = newCell(false);
+                    cells.add(c);
+                    box.addView(c.root);
+                }
+                box.setTag(cells);
+            }
             box.setLayoutParams(new AbsListView.LayoutParams(-1, u * tall));
             // x, y, width units, height units
             List<int[]> spots = new ArrayList<>();
@@ -2400,13 +2442,15 @@ public class MainActivity extends Activity {
                 spots.add(new int[]{wideX, 0, 2, 1});
                 for (int j = 0; j < cols - 2; j++) spots.add(new int[]{rest + j, 0, 1, 1});
             }
-            for (int k = 0; k < r.files.size() && k < spots.size(); k++) {
+            for (int k = 0; k < cells.size(); k++) {
+                Cell c = cells.get(k);
+                if (k >= r.files.size() || k >= spots.size()) { c.root.setVisibility(View.GONE); continue; }
                 int[] s = spots.get(k);
-                Cell c = newCell(false);
+                c.root.setVisibility(View.VISIBLE);
                 FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(s[2] * u - gap, s[3] * u - gap);
                 lp.leftMargin = s[0] * u + gap / 2;
                 lp.topMargin = s[1] * u + gap / 2;
-                box.addView(c.root, lp);
+                c.root.setLayoutParams(lp);
                 thumbBoost = s[2];
                 bind(c, r.files.get(k));
                 thumbBoost = 1;

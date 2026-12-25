@@ -13,7 +13,7 @@ final class Thumbs {
                 @Override protected int sizeOf(String k, Bitmap b) { return b.getByteCount(); }
             };
 
-    private static final ExecutorService pool = new ThreadPoolExecutor(6, 6, 0, TimeUnit.SECONDS,
+    private static final ExecutorService pool = new ThreadPoolExecutor(4, 4, 0, TimeUnit.SECONDS,
             new LinkedBlockingDeque<Runnable>() {
                 @Override public boolean offer(Runnable r) { return offerFirst(r); }
             }, r -> {
@@ -35,7 +35,7 @@ final class Thumbs {
             return;
         }
         image.animate().cancel();
-        image.setAlpha(0f);
+        image.setAlpha(1f);
         image.setImageDrawable(null);
         pool.execute(() -> {
             if (!key.equals(image.getTag())) return; // scrolled away before we started
@@ -44,8 +44,9 @@ final class Thumbs {
             cache.put(key, t);
             image.post(() -> {
                 if (!key.equals(image.getTag())) return;
+                image.setAlpha(0.35f);
                 image.setImageBitmap(t);
-                image.animate().alpha(1f).setDuration(200).start();
+                image.animate().alpha(1f).setDuration(110).start();
             });
         });
     }
