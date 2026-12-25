@@ -77,7 +77,7 @@ final class BibleUi {
     static android.graphics.drawable.GradientDrawable shape(Context c, int color, int r) { return Ui.round(c, color, r); }
 
     static View iconBtn(Context c, int res, int tint, Runnable run) {
-        ImageView i = new ImageView(c);
+        ImageView i = Ui.press(new ImageView(c));
         i.setImageResource(res);
         i.setColorFilter(tint);
         int p = dp(c, 13);
@@ -87,7 +87,7 @@ final class BibleUi {
     }
 
     static TextView button(Context c, String s, int bg, int fg, Runnable run) {
-        TextView t = Ui.text(c, s, 14, fg, Gravity.CENTER);
+        TextView t = Ui.press(Ui.text(c, s, 14, fg, Gravity.CENTER));
         t.setTypeface(Typeface.DEFAULT_BOLD);
         t.setBackground(shape(c, bg, 22));
         t.setPadding(dp(c, 16), dp(c, 11), dp(c, 16), dp(c, 11));
@@ -165,6 +165,7 @@ final class BibleUi {
             dialog = new Dialog(a);
             dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
             holder = new FrameLayout(a);
+            dialog.getWindow().setWindowAnimations(R.style.ScreenAnim);
             holder.setPadding(0, dp(a, 26), 0, 0);
             dialog.setContentView(holder);
             Window w = dialog.getWindow();

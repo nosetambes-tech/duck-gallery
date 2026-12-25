@@ -759,6 +759,11 @@ public class MainActivity extends Activity {
             return;
         }
         final List<File> all = new ArrayList<>(weak);
+        rows.add(wrap(pill("Revisar rápido (" + all.size() + ")", () -> {
+            List<List<File>> g = new ArrayList<>();
+            for (File f : all) g.add(Collections.singletonList(f));
+            ReviewActivity.start(this, findMode, g);
+        })));
         rows.add(wrap(pill("Enviar las " + all.size() + " fotos a la papelera", () -> Util.confirmTrash(this, all, () -> {
             Util.delete(this, all);
             weak = null;
@@ -819,6 +824,7 @@ public class MainActivity extends Activity {
         }
         List<File> extra = new ArrayList<>();
         for (List<File> g : duplicates) extra.addAll(g.subList(1, g.size()));
+        rows.add(wrap(pill("Revisar rápido (" + duplicates.size() + " grupos)", () -> ReviewActivity.start(this, 0, new ArrayList<>(duplicates)))));
         rows.add(wrap(pill("Enviar " + extra.size() + " copias a la papelera", () -> Util.confirm(this,
                 "Se conserva uno de cada grupo. ¿Enviar las copias a la papelera?", () -> {
                     Util.delete(this, extra);

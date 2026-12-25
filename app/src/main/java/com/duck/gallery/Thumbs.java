@@ -29,16 +29,24 @@ final class Thumbs {
         image.setTag(key);
         Bitmap b = cache.get(key);
         if (b != null) {
+            image.animate().cancel();
+            image.setAlpha(1f);
             image.setImageBitmap(b);
             return;
         }
+        image.animate().cancel();
+        image.setAlpha(0f);
         image.setImageDrawable(null);
         pool.execute(() -> {
             if (!key.equals(image.getTag())) return; // scrolled away before we started
             Bitmap t = Util.thumb(f, side);
             if (t == null) return;
             cache.put(key, t);
-            image.post(() -> { if (key.equals(image.getTag())) image.setImageBitmap(t); });
+            image.post(() -> {
+                if (!key.equals(image.getTag())) return;
+                image.setImageBitmap(t);
+                image.animate().alpha(1f).setDuration(200).start();
+            });
         });
     }
 

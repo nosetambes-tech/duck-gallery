@@ -5,6 +5,8 @@
 <item name="android:navigationBarColor">@android:color/black</item>
 <item name="android:colorAccent">#4A9BFF</item>
 <item name="android:alertDialogTheme">@style/RoundDark</item>
+<item name="android:windowAnimationStyle">@style/ActAnim</item>
+<item name="android:dialogTheme">@style/PopDialogDark</item>
 </style>
 <style name="AppLight" parent="android:Theme.Material.Light.NoActionBar">
 <item name="android:windowBackground">@android:color/white</item>
@@ -14,12 +16,16 @@
 <item name="android:windowLightNavigationBar">true</item>
 <item name="android:colorAccent">#1565C0</item>
 <item name="android:alertDialogTheme">@style/RoundLight</item>
+<item name="android:windowAnimationStyle">@style/ActAnim</item>
+<item name="android:dialogTheme">@style/PopDialogLight</item>
 </style>
 <style name="RoundDark" parent="android:Theme.Material.Dialog.Alert">
 <item name="android:windowBackground">@drawable/dlg_dark</item>
+<item name="android:windowAnimationStyle">@style/PopAnim</item>
 </style>
 <style name="RoundLight" parent="android:Theme.Material.Light.Dialog.Alert">
 <item name="android:windowBackground">@drawable/dlg_light</item>
+<item name="android:windowAnimationStyle">@style/PopAnim</item>
 </style>
 <style name="RoundDark0" parent="RoundDark"><item name="android:colorAccent">#4A9BFF</item></style>
 <style name="RoundLight0" parent="RoundLight"><item name="android:colorAccent">#1565C0</item></style>
@@ -49,4 +55,26 @@
         <item name="android:windowEnterAnimation">@anim/side_in</item>
         <item name="android:windowExitAnimation">@anim/side_out</item>
     </style>
+<style name="ActAnim" parent="@android:style/Animation.Activity">
+<item name="android:activityOpenEnterAnimation">@anim/act_in</item>
+<item name="android:activityOpenExitAnimation">@anim/act_out</item>
+<item name="android:activityCloseEnterAnimation">@anim/act_back_in</item>
+<item name="android:activityCloseExitAnimation">@anim/act_back_out</item>
+<item name="android:taskOpenEnterAnimation">@anim/act_in</item>
+<item name="android:taskOpenExitAnimation">@anim/act_out</item>
+<item name="android:taskCloseEnterAnimation">@anim/act_back_in</item>
+<item name="android:taskCloseExitAnimation">@anim/act_back_out</item>
+<item name="android:taskToFrontEnterAnimation">@anim/act_in</item>
+<item name="android:taskToFrontExitAnimation">@anim/act_out</item>
+</style>
+<style name="PopAnim">
+<item name="android:windowEnterAnimation">@anim/pop_in</item>
+<item name="android:windowExitAnimation">@anim/pop_out</item>
+</style>
+<style name="ScreenAnim">
+<item name="android:windowEnterAnimation">@anim/act_in</item>
+<item name="android:windowExitAnimation">@anim/act_back_out</item>
+</style>
+<style name="PopDialogDark" parent="android:Theme.Material.Dialog"><item name="android:windowAnimationStyle">@style/PopAnim</item></style>
+<style name="PopDialogLight" parent="android:Theme.Material.Light.Dialog"><item name="android:windowAnimationStyle">@style/PopAnim</item></style>
 </resources>

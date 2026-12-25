@@ -34,8 +34,23 @@ final class Ui {
         return t;
     }
 
+    /** Small "press" animation: the view shrinks a little while the finger is on it. Does not change clicks. */
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
+    static <T extends android.view.View> T press(T v) {
+        v.setOnTouchListener((x, e) -> {
+            switch (e.getActionMasked()) {
+                case android.view.MotionEvent.ACTION_DOWN: x.animate().scaleX(0.93f).scaleY(0.93f).setDuration(70).start(); break;
+                case android.view.MotionEvent.ACTION_UP:
+                case android.view.MotionEvent.ACTION_CANCEL: x.animate().scaleX(1f).scaleY(1f).setDuration(140).start(); break;
+                default: break;
+            }
+            return false;
+        });
+        return v;
+    }
+
     static ImageView icon(Context c, int res, Runnable run) {
-        ImageView i = new ImageView(c);
+        ImageView i = press(new ImageView(c));
         i.setImageResource(res);
         i.setColorFilter(Look.text());
         i.setPadding(dp(c, 14), dp(c, 14), dp(c, 14), dp(c, 14));
@@ -44,7 +59,7 @@ final class Ui {
     }
 
     static TextView pill(Context c, String s, Runnable run) {
-        TextView t = text(c, s, 15, Color.WHITE, Gravity.CENTER);
+        TextView t = press(text(c, s, 15, Color.WHITE, Gravity.CENTER));
         t.setTypeface(Typeface.DEFAULT_BOLD);
         t.setBackground(round(c, BLUE, 28));
         t.setPadding(dp(c, 24), dp(c, 12), dp(c, 24), dp(c, 12));
@@ -54,7 +69,7 @@ final class Ui {
 
     /** Card with a colored icon, a title and a detail line. */
     static android.view.View card(Context c, int iconRes, int color, String title, String detail, Runnable run) {
-        LinearLayout line = new LinearLayout(c);
+        LinearLayout line = press(new LinearLayout(c));
         line.setGravity(Gravity.CENTER_VERTICAL);
         line.setPadding(dp(c, 16), dp(c, 14), dp(c, 16), dp(c, 14));
         line.setBackground(round(c, Look.card(), 18));
