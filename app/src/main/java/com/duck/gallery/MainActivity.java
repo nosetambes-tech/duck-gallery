@@ -644,6 +644,19 @@ public class MainActivity extends Activity {
     }
 
     private void buildSettings() {
+        rows.add(wrap(setting(R.drawable.ic_photos, 0xFF7C9A65, "Logo de la app",
+                Logos.NAMES[Logos.current(this)], () -> {
+                    Ui.Menu mm = new Ui.Menu(this).title("Logo de la app");
+                    for (int i = 0; i < Logos.NAMES.length; i++) {
+                        final int k = i;
+                        mm.add(Logos.NAMES[i], R.drawable.ic_photos, Logos.current(this) == i, () -> {
+                            Logos.set(this, k);
+                            Util.toast(this, "Logo cambiado. El teléfono puede tardar unos segundos en mostrarlo");
+                            build();
+                        });
+                    }
+                    mm.show();
+                })));
         rows.add(wrap(setting(R.drawable.ic_sort, 0xFF7C9A65, "Diseño de la app",
                 Look.retro ? "Retro" : "Normal", () -> new Ui.Menu(this).title("Diseño de la app")
                         .add("Normal", R.drawable.ic_photos, !Look.retro, () -> { Look.setRetro(this, false); recreate(); })
