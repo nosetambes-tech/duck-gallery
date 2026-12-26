@@ -93,7 +93,7 @@ public class MusicActivity extends Activity implements MusicService.Listener {
         top.setPadding(dp(8), dp(20), dp(8), 0);
         top.addView(Ui.icon(this, R.drawable.ic_menu, this::drawer), dp(48), dp(48));
         headTitle = Ui.text(this, "Música", 24, Look.text(), Gravity.START);
-        headTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        headTitle.setTypeface(Look.bold());
         headTitle.setMaxLines(1);
         headTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
         headTitle.setPadding(dp(6), 0, dp(6), 0);
@@ -589,7 +589,7 @@ public class MusicActivity extends Activity implements MusicService.Listener {
         w.setOrientation(LinearLayout.VERTICAL);
         w.setPadding(dp(14), 0, 0, 0);
         TextView t = Ui.text(this, title, 16, Look.text(), Gravity.START);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTypeface(Look.bold());
         w.addView(t);
         w.addView(Ui.text(this, sub, 13, GREY, Gravity.START));
         r.addView(w);
@@ -612,7 +612,7 @@ public class MusicActivity extends Activity implements MusicService.Listener {
 
     private TextView pill(String text, boolean primary) {
         TextView t = Ui.text(this, text, 15, primary ? Color.WHITE : Look.text(), Gravity.CENTER);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTypeface(Look.bold());
         t.setBackground(Ui.round(this, primary ? Ui.BLUE : Look.card(), 22));
         return t;
     }
@@ -719,7 +719,7 @@ public class MusicActivity extends Activity implements MusicService.Listener {
         w.setOrientation(LinearLayout.VERTICAL);
         w.setPadding(dp(12), 0, dp(6), 0);
         miniTitle = Ui.text(this, "", 15, Look.text(), Gravity.START);
-        miniTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        miniTitle.setTypeface(Look.bold());
         miniTitle.setMaxLines(1);
         miniTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
         miniSub = Ui.text(this, "", 12, GREY, Gravity.START);
@@ -758,7 +758,7 @@ public class MusicActivity extends Activity implements MusicService.Listener {
         down.setRotation(-90);
         top.addView(down, dp(44), dp(44));
         TextView t = Ui.text(this, "Reproduciendo", 17, Look.text(), Gravity.CENTER);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTypeface(Look.bold());
         top.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
         top.addView(Ui.icon(this, R.drawable.ic_queue, this::queueDialog), dp(44), dp(44));
         p.addView(top, -1, dp(48));
@@ -771,7 +771,7 @@ public class MusicActivity extends Activity implements MusicService.Listener {
         p.addView(pArt, al);
 
         pTitle = Ui.text(this, "", 22, Look.text(), Gravity.CENTER);
-        pTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        pTitle.setTypeface(Look.bold());
         pTitle.setMaxLines(2);
         pTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
         p.addView(pTitle);

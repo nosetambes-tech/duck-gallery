@@ -145,7 +145,7 @@ final class ArchiveDialogs {
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding((int) (24 * dp), (int) (22 * dp), (int) (24 * dp), (int) (8 * dp));
         TextView head = Ui.text(a, "Comprimir " + (sources.size() == 1 ? "«" + first + "»" : sources.size() + " elementos"), 20, Look.text(), Gravity.START);
-        head.setTypeface(Typeface.DEFAULT_BOLD);
+        head.setTypeface(Look.bold());
         head.setMaxLines(2);
         box.addView(head);
 
@@ -197,7 +197,7 @@ final class ArchiveDialogs {
         LinearLayout row = new LinearLayout(a);
         TextView no = Ui.text(a, "Cancelar", 16, Look.text(), Gravity.CENTER);
         TextView yes = Ui.text(a, "Comprimir", 16, Ui.BLUE, Gravity.CENTER);
-        yes.setTypeface(Typeface.DEFAULT_BOLD);
+        yes.setTypeface(Look.bold());
         row.addView(no, new LinearLayout.LayoutParams(0, (int) (54 * dp), 1));
         row.addView(yes, new LinearLayout.LayoutParams(0, (int) (54 * dp), 1));
         LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(-1, -2);

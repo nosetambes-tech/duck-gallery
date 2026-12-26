@@ -156,7 +156,7 @@ final class Archives {
         return new Drawable() {
             final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
             final Paint ink = new Paint(Paint.ANTI_ALIAS_FLAG);
-            { fill.setColor(color); ink.setColor(0xFFFFFFFF); ink.setTypeface(Typeface.DEFAULT_BOLD); ink.setTextAlign(Paint.Align.CENTER); }
+            { fill.setColor(color); ink.setColor(0xFFFFFFFF); ink.setTypeface(Look.bold()); ink.setTextAlign(Paint.Align.CENTER); }
             @Override public void draw(Canvas cv) {
                 RectF r = new RectF(getBounds());
                 cv.drawRoundRect(r, 12 * dp, 12 * dp, fill);

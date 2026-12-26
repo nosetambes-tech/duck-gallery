@@ -32,7 +32,7 @@ public class BtHistoryActivity extends Activity {
         head.setPadding(dp(4), dp(8), dp(4), 0);
         head.addView(Ui.icon(this, R.drawable.ic_back, this::finish), dp(48), dp(48));
         TextView t = Ui.text(this, "Historial", 24, Look.text(), Gravity.START);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTypeface(Look.bold());
         head.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
         head.addView(Ui.icon(this, R.drawable.ic_trash, () -> {
             if (BtHistory.all().isEmpty()) { Util.toast(this, "No hay nada que borrar"); return; }
@@ -124,7 +124,7 @@ public class BtHistoryActivity extends Activity {
             default: st = "Fallido"; col = 0xFFE0434B;
         }
         TextView s = Ui.text(this, st, 12, col, Gravity.START);
-        s.setTypeface(Typeface.DEFAULT_BOLD);
+        s.setTypeface(Look.bold());
         w.addView(s);
         line.addView(w, new LinearLayout.LayoutParams(0, -2, 1));
         line.addView(Ui.icon(this, R.drawable.ic_more, () -> menu(r)), dp(40), dp(40));

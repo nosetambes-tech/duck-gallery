@@ -194,7 +194,7 @@ public class BibleActivity extends Activity implements BibleSections.Host {
         LinearLayout mid = BibleUi.column(this);
         mid.setOnClickListener(v -> contents());
         title = Ui.text(this, "", 19, tint, Gravity.START);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setTypeface(Look.bold());
         title.setSingleLine(true);
         subtitle = Ui.text(this, "", 11, tint, Gravity.START);
         mid.addView(title);
@@ -262,7 +262,7 @@ public class BibleActivity extends Activity implements BibleSections.Host {
         vv.clear();
         speaking = 0;
         TextView head = Ui.text(this, Bible.NAMES[book] + " " + chapter, 24, BibleUi.title(this), Gravity.CENTER);
-        head.setTypeface(Typeface.DEFAULT_BOLD);
+        head.setTypeface(Look.bold());
         head.setPadding(0, dp(10), 0, dp(16));
         col.addView(head);
         String[] vs = bible.text[book][chapter - 1];

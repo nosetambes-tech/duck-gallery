@@ -55,7 +55,7 @@ public class PickActivity extends Activity {
         t.setPadding(dp(30), 0, dp(30), dp(18));
         box.addView(t);
         TextView go = Ui.text(this, "Elegir álbum", 16, Color.WHITE, Gravity.CENTER);
-        go.setTypeface(Typeface.DEFAULT_BOLD);
+        go.setTypeface(Look.bold());
         go.setBackground(Ui.round(this, Ui.BLUE, 26));
         go.setOnClickListener(v -> chooseAlbum());
         box.addView(go, dp(190), dp(52));
@@ -88,13 +88,13 @@ public class PickActivity extends Activity {
         top.setPadding(dp(8), dp(16), dp(12), 0);
         top.addView(Ui.icon(this, R.drawable.ic_back, this::waitingAgain), dp(48), dp(48));
         title = Ui.text(this, dir.getName(), 20, Look.text(), Gravity.START);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setTypeface(Look.bold());
         title.setSingleLine(true);
         title.setPadding(dp(6), 0, dp(6), 0);
         top.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
         if (multiple) {
             TextView all = Ui.text(this, "Todas", 15, Look.text(), Gravity.CENTER);
-            all.setTypeface(Typeface.DEFAULT_BOLD);
+            all.setTypeface(Look.bold());
             all.setBackground(Ui.round(this, Look.card(), 20));
             all.setPadding(dp(16), 0, dp(16), 0);
             all.setOnClickListener(v -> {
@@ -107,7 +107,7 @@ public class PickActivity extends Activity {
             top.addView(all, al);
         }
         done = Ui.text(this, "Listo", 15, Color.WHITE, Gravity.CENTER);
-        done.setTypeface(Typeface.DEFAULT_BOLD);
+        done.setTypeface(Look.bold());
         done.setBackground(Ui.round(this, Ui.BLUE, 20));
         done.setPadding(dp(18), 0, dp(18), 0);
         done.setOnClickListener(v -> finishWith(new ArrayList<>(picked)));

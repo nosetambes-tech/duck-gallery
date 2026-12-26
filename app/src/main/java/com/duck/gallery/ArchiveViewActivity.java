@@ -186,7 +186,7 @@ public class ArchiveViewActivity extends Activity {
         actions.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
         if (selecting) {
             TextView all2 = Ui.text(this, "Todo", 16, Ui.BLUE, Gravity.CENTER);
-            all2.setTypeface(Typeface.DEFAULT_BOLD);
+            all2.setTypeface(Look.bold());
             all2.setPadding(dp(14), dp(10), dp(14), dp(10));
             all2.setOnClickListener(v -> selectAll());
             actions.addView(all2);

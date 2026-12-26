@@ -45,7 +45,7 @@ public class LockedActivity extends Activity {
         top.setPadding(dp(8), dp(20), dp(8), 0);
         top.addView(Ui.icon(this, R.drawable.ic_back, this::back), dp(48), dp(48));
         TextView t = Ui.text(this, "Fotos protegidas", 24, Look.text(), Gravity.START);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTypeface(Look.bold());
         t.setPadding(dp(8), 0, 0, 0);
         top.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
         page.addView(top, -1, dp(76));

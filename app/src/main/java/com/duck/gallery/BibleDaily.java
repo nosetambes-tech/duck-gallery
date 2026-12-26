@@ -88,7 +88,7 @@ final class BibleDaily {
             card.setBackground(BibleUi.shape(a, BibleUi.card(a), 16));
             card.setPadding(BibleUi.dp(a, 16), BibleUi.dp(a, 14), BibleUi.dp(a, 8), BibleUi.dp(a, 8));
             TextView t = Ui.text(a, d.title, 17, BibleUi.title(a), Gravity.START);
-            t.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            t.setTypeface(Look.bold());
             card.addView(t);
             if (v != null) {
                 TextView verse = Ui.text(a, "“" + v[1] + "”", 16, BibleUi.text(a), Gravity.START);

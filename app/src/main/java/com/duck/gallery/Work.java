@@ -37,7 +37,7 @@ final class Work {
         box.setBackground(Ui.round(a, Look.dialog(), 28));
         box.setPadding((int) (24 * dp), (int) (22 * dp), (int) (24 * dp), (int) (8 * dp));
         TextView head = Ui.text(a, title, 20, Look.text(), Gravity.START);
-        head.setTypeface(Typeface.DEFAULT_BOLD);
+        head.setTypeface(Look.bold());
         box.addView(head);
         TextView name = Ui.text(a, "Preparando…", 14, 0xFF999999, Gravity.START);
         name.setSingleLine(true);
@@ -54,7 +54,7 @@ final class Work {
         pct.setPadding(0, (int) (6 * dp), 0, 0);
         box.addView(pct);
         TextView cancel = Ui.text(a, "Cancelar", 16, Ui.BLUE, Gravity.CENTER);
-        cancel.setTypeface(Typeface.DEFAULT_BOLD);
+        cancel.setTypeface(Look.bold());
         box.addView(cancel, new LinearLayout.LayoutParams(-1, (int) (52 * dp)));
 
         Dialog dialog = new Dialog(a);
@@ -130,7 +130,7 @@ final class Work {
         box.setBackground(Ui.round(a, Look.dialog(), 28));
         box.setPadding((int) (24 * dp), (int) (24 * dp), (int) (24 * dp), (int) (8 * dp));
         TextView head = Ui.text(a, title, 20, Look.text(), Gravity.START);
-        head.setTypeface(Typeface.DEFAULT_BOLD);
+        head.setTypeface(Look.bold());
         box.addView(head);
         TextView d = Ui.text(a, wrong ? "La contraseña no es correcta. Inténtalo otra vez."
                 : "Este archivo está protegido. Escribe la contraseña.", 14, wrong ? 0xFFE0434B : Look.text(), Gravity.START);
@@ -149,7 +149,7 @@ final class Work {
         LinearLayout row = new LinearLayout(a);
         TextView no = Ui.text(a, "Cancelar", 16, Look.text(), Gravity.CENTER);
         TextView yes = Ui.text(a, "Aceptar", 16, Ui.BLUE, Gravity.CENTER);
-        yes.setTypeface(Typeface.DEFAULT_BOLD);
+        yes.setTypeface(Look.bold());
         row.addView(no, new LinearLayout.LayoutParams(0, (int) (52 * dp), 1));
         row.addView(yes, new LinearLayout.LayoutParams(0, (int) (52 * dp), 1));
         box.addView(row);

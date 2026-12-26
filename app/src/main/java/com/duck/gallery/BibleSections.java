@@ -67,7 +67,7 @@ final class BibleSections {
         for (int i = 0; i < 2; i++) {
             final int t = i;
             TextView tv = Ui.text(a, names[i], 13, tab == i ? Ui.BLUE : BibleUi.title(a), Gravity.CENTER);
-            tv.setTypeface(Typeface.DEFAULT_BOLD);
+            tv.setTypeface(Look.bold());
             tv.setPadding(0, dp(a, 14), 0, dp(a, 14));
             if (tab == i) tv.setBackground(BibleUi.shape(a, BibleUi.card(a), 0));
             tv.setOnClickListener(v -> { tab = t; n.refresh(); });
@@ -205,7 +205,7 @@ final class BibleSections {
                 LinearLayout r = BibleUi.column(a);
                 r.setPadding(dp(a, 18), dp(a, 12), dp(a, 18), dp(a, 12));
                 TextView ref2 = Ui.text(a, Bible.NAMES[hit.book] + " " + hit.chapter + ":" + hit.verse, 14, BibleUi.red(), Gravity.START);
-                ref2.setTypeface(Typeface.DEFAULT_BOLD);
+                ref2.setTypeface(Look.bold());
                 TextView body = Ui.text(a, "", 15, BibleUi.text(a), Gravity.START);
                 body.setText(s);
                 body.setTextColor(BibleUi.night(a) ? 0xFFBFBFBF : 0xFF444444);
@@ -272,7 +272,7 @@ final class BibleSections {
             LinearLayout top = new LinearLayout(a);
             top.setGravity(Gravity.CENTER_VERTICAL);
             TextView ref = Ui.text(a, Bible.NAMES[m.book] + " " + m.chapter + ":" + m.verse, 15, BibleUi.red(), Gravity.START);
-            ref.setTypeface(Typeface.DEFAULT_BOLD);
+            ref.setTypeface(Look.bold());
             top.addView(ref, new LinearLayout.LayoutParams(0, -2, 1));
             long ts = kind == 0 ? m.bookmarkTs : kind == 1 ? m.hlTs : m.noteTs;
             TextView date = Ui.text(a, ts > 0 ? BibleUi.date(ts) : "", 12, BibleUi.title(a), Gravity.END);

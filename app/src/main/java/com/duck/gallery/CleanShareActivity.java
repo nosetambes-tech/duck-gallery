@@ -34,7 +34,7 @@ public class CleanShareActivity extends Activity {
         page.setBackgroundColor(Look.background());
         page.setPadding(Ui.dp(this, 28), 0, Ui.dp(this, 28), 0);
         TextView title = Ui.text(this, "Quitar metadatos", 26, Look.text(), Gravity.CENTER);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setTypeface(Look.bold());
         page.addView(title);
         info = Ui.text(this, "Preparando…", 16, 0xFF999999, Gravity.CENTER);
         info.setPadding(0, Ui.dp(this, 14), 0, Ui.dp(this, 24));
@@ -99,7 +99,7 @@ public class CleanShareActivity extends Activity {
 
     private void button(String label, boolean primary, Runnable run) {
         TextView t = Ui.text(this, label, 17, primary ? 0xFFFFFFFF : Look.text(), Gravity.CENTER);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTypeface(Look.bold());
         t.setBackground(Ui.round(this, primary ? Ui.BLUE : Look.card(), 28));
         t.setOnClickListener(v -> run.run());
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, Ui.dp(this, 54));

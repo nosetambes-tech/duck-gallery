@@ -143,7 +143,7 @@ public class DocsActivity extends Activity {
         top.setPadding(dp(8), dp(20), dp(8), 0);
         top.addView(Ui.icon(this, R.drawable.ic_menu, this::openHomeDrawer), dp(48), dp(48));
         TextView t = Ui.text(this, "Documentos", 24, Look.text(), Gravity.START);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTypeface(Look.bold());
         t.setPadding(dp(8), 0, dp(6), 0);
         top.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
         top.addView(Ui.icon(this, R.drawable.ic_add, this::newText), dp(48), dp(48));
@@ -246,7 +246,7 @@ public class DocsActivity extends Activity {
         ic.setPadding(dp(13), dp(9), dp(13), dp(17));
         badge.addView(ic, -1, -1);
         TextView tag = Ui.text(this, pdf ? "PDF" : ext(f).toUpperCase(Locale.ROOT), 9, Color.WHITE, Gravity.CENTER);
-        tag.setTypeface(Typeface.DEFAULT_BOLD);
+        tag.setTypeface(Look.bold());
         tag.setSingleLine();
         badge.addView(tag, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
         tag.setPadding(0, 0, 0, dp(5));
@@ -287,7 +287,7 @@ public class DocsActivity extends Activity {
         p.setOrientation(LinearLayout.VERTICAL);
         p.setPadding(0, dp(24), 0, dp(24));
         TextView head = Ui.text(this, "Documentos", 24, Ui.BLUE, Gravity.START);
-        head.setTypeface(Typeface.DEFAULT_BOLD);
+        head.setTypeface(Look.bold());
         head.setPadding(dp(24), dp(12), dp(24), dp(16));
         p.addView(head);
         p.addView(drawerEntry(R.drawable.ic_doc, "Todos los documentos", homeFilter == 0, () -> { homeFilter = 0; home(); }));
@@ -387,7 +387,7 @@ public class DocsActivity extends Activity {
         top.setPadding(dp(8), dp(20), dp(8), 0);
         top.addView(Ui.icon(this, R.drawable.ic_back, back), dp(48), dp(48));
         TextView t = Ui.text(this, title, 22, Look.text(), Gravity.START);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTypeface(Look.bold());
         t.setMaxLines(1);
         t.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
         t.setPadding(dp(6), 0, dp(6), 0);
@@ -398,7 +398,7 @@ public class DocsActivity extends Activity {
 
     private TextView pill(String text, boolean primary) {
         TextView t = Ui.text(this, text, 15, primary ? Color.WHITE : Look.text(), Gravity.CENTER);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTypeface(Look.bold());
         t.setBackground(Ui.round(this, primary ? Ui.BLUE : Look.card(), 23));
         return t;
     }

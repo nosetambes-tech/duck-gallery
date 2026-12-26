@@ -266,7 +266,7 @@ public class NotesActivity extends Activity {
         if (selecting) {
             top.addView(Ui.icon(this, R.drawable.ic_close, () -> { selecting = false; selected.clear(); showList(); }), dp(52), dp(52));
             TextView t = Ui.text(this, selected.size() + (selected.size() == 1 ? " seleccionada" : " seleccionadas"), 20, Look.text(), Gravity.START);
-            t.setTypeface(Typeface.DEFAULT_BOLD);
+            t.setTypeface(Look.bold());
             top.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
             top.addView(Ui.icon(this, R.drawable.ic_check, () -> {
                 for (Note n : notes) selected.add(n.id);
@@ -275,7 +275,7 @@ public class NotesActivity extends Activity {
         } else {
             top.addView(Ui.icon(this, R.drawable.ic_menu, this::openDrawer), dp(52), dp(52));
             TextView t = Ui.text(this, listTitle(), 21, Look.text(), Gravity.START);
-            t.setTypeface(Typeface.DEFAULT_BOLD);
+            t.setTypeface(Look.bold());
             t.setMaxLines(1);
             t.setEllipsize(android.text.TextUtils.TruncateAt.END);
             t.setPadding(dp(8), 0, 0, 0);
@@ -395,7 +395,7 @@ public class NotesActivity extends Activity {
 
     private void barButton(LinearLayout bar, String text, Runnable run) {
         TextView t = Ui.text(this, text, 15, Look.text(), Gravity.CENTER);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTypeface(Look.bold());
         t.setOnClickListener(v -> run.run());
         bar.addView(t, new LinearLayout.LayoutParams(0, -1, 1));
     }
@@ -462,7 +462,7 @@ public class NotesActivity extends Activity {
         LinearLayout words = new LinearLayout(this);
         words.setOrientation(LinearLayout.VERTICAL);
         TextView t = Ui.text(this, (n.pin ? "📌 " : "") + n.title, 17, Look.text(), Gravity.START);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTypeface(Look.bold());
         t.setMaxLines(compact ? 2 : 1);
         t.setEllipsize(android.text.TextUtils.TruncateAt.END);
         words.addView(t);
@@ -533,7 +533,7 @@ public class NotesActivity extends Activity {
         p.setOrientation(LinearLayout.VERTICAL);
         p.setPadding(0, dp(24), 0, dp(24));
         TextView head = Ui.text(this, "Notas", 24, Ui.BLUE, Gravity.START);
-        head.setTypeface(Typeface.DEFAULT_BOLD);
+        head.setTypeface(Look.bold());
         head.setPadding(dp(24), dp(12), dp(24), dp(16));
         p.addView(head);
         p.addView(entry(R.drawable.ic_note, "Todas las notas", view == ALL && bookFilter == null && tagFilter == null, () -> setView(ALL, null, null)));
@@ -774,7 +774,7 @@ public class NotesActivity extends Activity {
         titleEt = new EditText(this);
         titleEt.setBackground(null);
         titleEt.setTextSize(22);
-        titleEt.setTypeface(Typeface.DEFAULT_BOLD);
+        titleEt.setTypeface(Look.bold());
         titleEt.setTextColor(Look.text());
         titleEt.setHint("Título");
         titleEt.setHintTextColor(0xFF888888);
@@ -846,7 +846,7 @@ public class NotesActivity extends Activity {
                 () -> wrap("`", "`"), () -> wrap("[", "](https://)"), this::photoDialog, this::toggleList, this::undo, this::redo};
         for (int i = 0; i < labels.length; i++) {
             TextView t = Ui.text(this, labels[i], 18, Look.text(), Gravity.CENTER);
-            if (i < 3) t.setTypeface(Typeface.DEFAULT_BOLD);
+            if (i < 3) t.setTypeface(Look.bold());
             final Runnable a = acts[i];
             t.setOnClickListener(v -> a.run());
             l.addView(t, new LinearLayout.LayoutParams(dp(50), -1));

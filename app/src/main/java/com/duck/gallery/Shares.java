@@ -67,7 +67,7 @@ final class Shares {
         titles.setOrientation(LinearLayout.VERTICAL);
         titles.setPadding((int) (14 * dp), 0, 0, 0);
         TextView title = Ui.text(a, files.size() > 1 ? "Compartir " + files.size() + " fotos" : "Compartir foto", 20, Look.text(), Gravity.START);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setTypeface(Look.bold());
         titles.addView(title);
         titles.addView(Ui.text(a, found.isEmpty() ? "Sin datos privados visibles" : found.size() + (found.size() == 1 ? " dato privado" : " datos privados"), 13, 0xFF999999, Gravity.START));
         head.addView(titles, new LinearLayout.LayoutParams(0, -2, 1));
@@ -111,7 +111,7 @@ final class Shares {
         Dialog d = new Dialog(a);
         d.requestWindowFeature(Window.FEATURE_NO_TITLE);
         TextView clean = Ui.text(a, "Quitar metadatos y enviar", 16, Color.WHITE, Gravity.CENTER);
-        clean.setTypeface(Typeface.DEFAULT_BOLD);
+        clean.setTypeface(Look.bold());
         clean.setBackground(Ui.round(a, Ui.BLUE, 25));
         clean.setOnClickListener(v -> { d.dismiss(); cleanAndSend(a, files); });
         box.addView(clean, new LinearLayout.LayoutParams(-1, (int) (50 * dp)));

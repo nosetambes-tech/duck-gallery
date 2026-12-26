@@ -97,7 +97,7 @@ public class VaultActivity extends Activity {
         lock.setBackground(Ui.round(this, Ui.BLUE, 36));
         col.addView(lock, dp(72), dp(72));
         TextView h = Ui.text(this, heading, 26, Look.text(), Gravity.CENTER);
-        h.setTypeface(Typeface.DEFAULT_BOLD);
+        h.setTypeface(Look.bold());
         h.setPadding(0, dp(20), 0, 0);
         col.addView(h);
         TextView s = Ui.text(this, sub, 15, error ? RED : GREY, Gravity.CENTER);
@@ -274,10 +274,10 @@ public class VaultActivity extends Activity {
         head.setPadding(dp(8), dp(4), dp(8), dp(4));
         head.addView(Ui.icon(this, R.drawable.ic_menu, this::drawer), dp(52), dp(52));
         title = Ui.text(this, "Bóveda", 22, Look.text(), Gravity.START);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setTypeface(Look.bold());
         head.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
         cancel = Ui.text(this, "Cancelar", 17, Look.text(), Gravity.CENTER);
-        cancel.setTypeface(Typeface.DEFAULT_BOLD);
+        cancel.setTypeface(Look.bold());
         cancel.setPadding(dp(16), dp(10), dp(16), dp(10));
         cancel.setOnClickListener(v -> { selecting = false; picked.clear(); refreshContent(); });
         head.addView(cancel);

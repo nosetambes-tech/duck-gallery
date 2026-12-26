@@ -159,7 +159,7 @@ final class BiblePlans {
                 boolean expand = cur >= 1 && cur <= days.length ? (startDay + cur - 1 == startDay + d - 1 || sameMonth(startDay + cur - 1, ym)) : d == 1;
                 box.setVisibility(expand ? View.VISIBLE : View.GONE);
                 TextView mh = Ui.text(a, BibleUi.MONTHS[k.get(Calendar.MONTH)] + " " + k.get(Calendar.YEAR), 16, BibleUi.title(a), Gravity.START);
-                mh.setTypeface(Typeface.DEFAULT_BOLD);
+                mh.setTypeface(Look.bold());
                 mh.setBackgroundColor(BibleUi.card(a));
                 mh.setPadding(BibleUi.dp(a, 18), BibleUi.dp(a, 12), BibleUi.dp(a, 18), BibleUi.dp(a, 12));
                 mh.setOnClickListener(v -> box.setVisibility(box.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE));

@@ -33,15 +33,15 @@ final class BibleUi {
     /** Mode 0 follows the app, 1 always day, 2 always night. */
     static boolean night(Context c) {
         int m = prefs(c).getInt("mode", 0);
-        return m == 2 || (m == 0 && !Look.light);
+        return Look.retro || m == 2 || (m == 0 && !Look.light);
     }
 
-    static int bg(Context c) { return night(c) ? 0xFF13171A : 0xFFF8FCFF; }
-    static int card(Context c) { return night(c) ? 0xFF263238 : 0xFFE2EDF1; }
-    static int text(Context c) { return night(c) ? 0xFFBFBFBF : 0xFF444444; }
-    static int title(Context c) { return night(c) ? 0xFF90A4AE : 0xFF607D8B; }
-    static int divider(Context c) { return night(c) ? 0xFF455A64 : 0xFFC5D5DC; }
-    static int pressed(Context c) { return night(c) ? 0xFF50595E : 0xFFE1ECF2; }
+    static int bg(Context c) { return Look.retro ? Look.RETRO_BG : night(c) ? 0xFF13171A : 0xFFF8FCFF; }
+    static int card(Context c) { return Look.retro ? Look.card() : night(c) ? 0xFF263238 : 0xFFE2EDF1; }
+    static int text(Context c) { return Look.retro ? Look.RETRO_TEXT : night(c) ? 0xFFBFBFBF : 0xFF444444; }
+    static int title(Context c) { return Look.retro ? 0xFF8FA07A : night(c) ? 0xFF90A4AE : 0xFF607D8B; }
+    static int divider(Context c) { return Look.retro ? 0xFF4A5842 : night(c) ? 0xFF455A64 : 0xFFC5D5DC; }
+    static int pressed(Context c) { return Look.retro ? Look.active() : night(c) ? 0xFF50595E : 0xFFE1ECF2; }
     static int red() { return 0xFFBF360C; }
 
     /** color 1..8 */
@@ -88,7 +88,7 @@ final class BibleUi {
 
     static TextView button(Context c, String s, int bg, int fg, Runnable run) {
         TextView t = Ui.press(Ui.text(c, s, 14, fg, Gravity.CENTER));
-        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTypeface(Look.bold());
         t.setBackground(shape(c, bg, 22));
         t.setPadding(dp(c, 16), dp(c, 11), dp(c, 16), dp(c, 11));
         t.setOnClickListener(v -> run.run());
@@ -102,7 +102,7 @@ final class BibleUi {
         h.setPadding(dp(c, 4), dp(c, 4), dp(c, 8), dp(c, 4));
         h.addView(iconBtn(c, R.drawable.ic_back, title(c), back), dp(c, 50), dp(c, 50));
         TextView t = Ui.text(c, title, 20, title(c), Gravity.START);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTypeface(Look.bold());
         t.setSingleLine(true);
         t.setEllipsize(android.text.TextUtils.TruncateAt.END);
         t.setPadding(dp(c, 4), 0, dp(c, 4), 0);
@@ -244,7 +244,7 @@ final class BibleUi {
 
     static TextView section(Context c, String s) {
         TextView t = Ui.text(c, s, 13, title(c), Gravity.START);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTypeface(Look.bold());
         t.setPadding(dp(c, 18), dp(c, 16), dp(c, 18), dp(c, 6));
         return t;
     }

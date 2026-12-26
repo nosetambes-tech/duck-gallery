@@ -71,12 +71,12 @@ final class Dlg {
         head.setGravity(Gravity.CENTER_VERTICAL);
         ImageView badge = new ImageView(a);
         badge.setImageResource(res);
-        badge.setColorFilter(Color.WHITE);
+        badge.setColorFilter(Look.onAccent());
         badge.setPadding(dp(10), dp(10), dp(10), dp(10));
         badge.setBackground(Ui.round(a, Ui.BLUE, 22));
         head.addView(badge, dp(44), dp(44));
         TextView t = Ui.text(a, title != null ? title.toString() : message != null && items == null ? message.toString() : "", title != null ? 20 : 17, Look.text(), Gravity.START);
-        t.setTypeface(title != null ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+        t.setTypeface(title != null ? Look.bold() : Typeface.DEFAULT);
         t.setPadding(dp(14), 0, 0, 0);
         head.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
         box.addView(head);
@@ -137,8 +137,8 @@ final class Dlg {
                 buttons.addView(n, nl);
             }
             if (posText != null) {
-                TextView p = Ui.text(a, posText.toString(), 15, Color.WHITE, Gravity.CENTER);
-                p.setTypeface(Typeface.DEFAULT_BOLD);
+                TextView p = Ui.text(a, posText.toString(), 15, Look.onAccent(), Gravity.CENTER);
+                p.setTypeface(Look.bold());
                 p.setBackground(Ui.round(a, Ui.BLUE, 23));
                 p.setPadding(dp(22), 0, dp(22), 0);
                 p.setOnClickListener(v -> { d.dismiss(); if (pos != null) pos.onClick(d, DialogInterface.BUTTON_POSITIVE); });

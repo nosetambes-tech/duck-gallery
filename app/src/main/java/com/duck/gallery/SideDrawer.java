@@ -39,7 +39,7 @@ final class SideDrawer {
         col.setOrientation(LinearLayout.VERTICAL);
         col.setPadding(0, dp(24), 0, dp(24));
         TextView head = Ui.text(a, title, 24, Ui.BLUE, Gravity.START);
-        head.setTypeface(Typeface.DEFAULT_BOLD);
+        head.setTypeface(Look.bold());
         head.setPadding(dp(24), dp(12), dp(24), dp(16));
         col.addView(head);
         fill.fill(this);

@@ -77,4 +77,22 @@
 </style>
 <style name="PopDialogDark" parent="android:Theme.Material.Dialog"><item name="android:windowAnimationStyle">@style/PopAnim</item></style>
 <style name="PopDialogLight" parent="android:Theme.Material.Light.Dialog"><item name="android:windowAnimationStyle">@style/PopAnim</item></style>
+<style name="AppRetro" parent="android:Theme.Material.NoActionBar">
+<item name="android:windowBackground">@color/retro_bg</item>
+<item name="android:statusBarColor">@color/retro_bg</item>
+<item name="android:navigationBarColor">@color/retro_bg</item>
+<item name="android:colorAccent">#A9B88F</item>
+<item name="android:fontFamily">monospace</item>
+<item name="android:alertDialogTheme">@style/RoundRetro</item>
+<item name="android:windowAnimationStyle">@style/ActAnim</item>
+<item name="android:dialogTheme">@style/PopDialogRetro</item>
+</style>
+<style name="RoundRetro" parent="android:Theme.Material.Dialog.Alert">
+<item name="android:windowBackground">@drawable/dlg_retro</item>
+<item name="android:windowAnimationStyle">@style/PopAnim</item>
+<item name="android:fontFamily">monospace</item>
+<item name="android:colorAccent">#A9B88F</item>
+</style>
+<style name="AccRetro"><item name="android:colorAccent">#A9B88F</item><item name="android:alertDialogTheme">@style/RoundRetro</item></style>
+<style name="PopDialogRetro" parent="android:Theme.Material.Dialog"><item name="android:windowAnimationStyle">@style/PopAnim</item><item name="android:fontFamily">monospace</item></style>
 </resources>

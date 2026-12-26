@@ -254,7 +254,7 @@ final class Util {
         String what = n == 1 ? (photos ? (isVideo(files.get(0)) ? "este video" : "esta foto") : "este archivo")
                 : "estos " + n + (photos ? " elementos" : " archivos");
         TextView head = Ui.text(a, "¿Mover " + what + " a la " + where + "?", 19, Look.text(), Gravity.START);
-        head.setTypeface(Typeface.DEFAULT_BOLD);
+        head.setTypeface(Look.bold());
         box.addView(head);
         TextView sub = Ui.text(a, "Podrás recuperarlo desde la papelera.", 13, 0xFF999999, Gravity.START);
         sub.setPadding(0, (int) (6 * dp), 0, (int) (14 * dp));
@@ -281,7 +281,7 @@ final class Util {
                     cell.addView(im, -1, -1);
                     if (i == shown - 1 && n > shown) {
                         TextView more = Ui.text(a, "+" + (n - shown + 1), 22, 0xFFFFFFFF, Gravity.CENTER);
-                        more.setTypeface(Typeface.DEFAULT_BOLD);
+                        more.setTypeface(Look.bold());
                         more.setBackground(Ui.round(a, 0x99000000, 16));
                         cell.addView(more, -1, -1);
                     }
@@ -301,7 +301,7 @@ final class Util {
         no.setPadding((int) (18 * dp), 0, (int) (18 * dp), 0);
         no.setOnClickListener(v -> d.dismiss());
         TextView ok = Ui.text(a, "Mover", 16, 0xFFFFFFFF, Gravity.CENTER);
-        ok.setTypeface(Typeface.DEFAULT_BOLD);
+        ok.setTypeface(Look.bold());
         ok.setBackground(Ui.round(a, Ui.BLUE, 22));
         ok.setPadding((int) (22 * dp), 0, (int) (22 * dp), 0);
         ok.setOnClickListener(v -> { d.dismiss(); yes.run(); });
@@ -333,14 +333,14 @@ final class Util {
         box.setOrientation(LinearLayout.VERTICAL);
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(Look.dialog());
-        bg.setCornerRadius(28 * dp);
+        Look.style(bg, (int) (28 * dp));
         box.setBackground(bg);
         box.setPadding((int) (24 * dp), (int) (24 * dp), (int) (24 * dp), (int) (8 * dp));
 
         TextView head = new TextView(a);
         head.setText(title);
         head.setTextSize(20);
-        head.setTypeface(Typeface.DEFAULT_BOLD);
+        head.setTypeface(Look.bold());
         head.setTextColor(Look.text());
         box.addView(head);
         if (detail != null) {
@@ -412,7 +412,7 @@ final class Util {
         TextView t = new TextView(a);
         t.setText(text);
         t.setTextSize(16);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTypeface(Look.bold());
         t.setTextColor(color);
         t.setGravity(Gravity.CENTER);
         return t;

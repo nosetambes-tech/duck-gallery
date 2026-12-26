@@ -90,7 +90,7 @@ public class BluetoothActivity extends Activity implements BtHub.Listener {
         head.setPadding(dp(4), dp(8), dp(4), 0);
         head.addView(Ui.icon(this, R.drawable.ic_back, this::finish), dp(48), dp(48));
         TextView t = Ui.text(this, "Bluetooth", 24, Look.text(), Gravity.START);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTypeface(Look.bold());
         head.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
         head.addView(Ui.icon(this, R.drawable.ic_history, () -> startActivity(new Intent(this, BtHistoryActivity.class))), dp(48), dp(48));
         page.addView(head);
@@ -227,7 +227,7 @@ public class BluetoothActivity extends Activity implements BtHub.Listener {
 
     private TextView head(String s) {
         TextView t = Ui.text(this, s, 16, Look.text(), Gravity.START);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTypeface(Look.bold());
         return t;
     }
 
@@ -235,7 +235,7 @@ public class BluetoothActivity extends Activity implements BtHub.Listener {
 
     private TextView button(String s, int icon, boolean main, Runnable run) {
         TextView t = Ui.text(this, s, 15, main ? Color.WHITE : Look.text(), Gravity.CENTER);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTypeface(Look.bold());
         t.setBackground(Ui.round(this, main ? Ui.BLUE : Look.popup(), 26));
         t.setPadding(dp(16), dp(12), dp(16), dp(12));
         if (icon != 0) {
@@ -260,7 +260,7 @@ public class BluetoothActivity extends Activity implements BtHub.Listener {
         i.setColorFilter(Ui.BLUE);
         l.addView(i, dp(28), dp(28));
         TextView t = Ui.text(this, s, 14, Look.text(), Gravity.CENTER);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTypeface(Look.bold());
         t.setSingleLine(true);
         t.setPadding(0, dp(8), 0, 0);
         l.addView(t);
@@ -301,7 +301,7 @@ public class BluetoothActivity extends Activity implements BtHub.Listener {
         i.setColorFilter(on ? Color.WHITE : Look.text());
         l.addView(i, dp(28), dp(28));
         TextView t = Ui.text(this, s, 15, on ? Color.WHITE : Look.text(), Gravity.CENTER);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTypeface(Look.bold());
         t.setPadding(0, dp(8), 0, 0);
         l.addView(t);
         l.setOnClickListener(v -> { mode = m; build(); });
@@ -340,7 +340,7 @@ public class BluetoothActivity extends Activity implements BtHub.Listener {
         else if (scanning) { title = "Buscando dispositivos"; sub = "Cerca de ti"; anim = true; }
         else { title = "Listo"; sub = "Envía o recibe archivos con otro celular"; }
         TextView tt = Ui.text(this, title, 19, Look.text(), Gravity.START);
-        tt.setTypeface(Typeface.DEFAULT_BOLD);
+        tt.setTypeface(Look.bold());
         words.addView(tt);
         words.addView(small(sub));
         row.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
@@ -397,7 +397,7 @@ public class BluetoothActivity extends Activity implements BtHub.Listener {
         barBox.addView(barRest, new LinearLayout.LayoutParams(0, -1, 1f));
         c.addView(barBox, new LinearLayout.LayoutParams(-1, dp(10)));
         tvPct = Ui.text(this, "", 22, Ui.BLUE, Gravity.START);
-        tvPct.setTypeface(Typeface.DEFAULT_BOLD);
+        tvPct.setTypeface(Look.bold());
         tvPct.setPadding(0, dp(8), 0, 0);
         c.addView(tvPct);
         tvSizes = small("");
@@ -506,7 +506,7 @@ public class BluetoothActivity extends Activity implements BtHub.Listener {
 
     private View section(String s) {
         TextView t = small(s);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTypeface(Look.bold());
         t.setPadding(0, dp(14), 0, dp(4));
         return t;
     }
@@ -539,7 +539,7 @@ public class BluetoothActivity extends Activity implements BtHub.Listener {
         r.addView(w, new LinearLayout.LayoutParams(0, -2, 1));
         if (!d.bonded) {
             TextView bond = Ui.text(this, "Vincular", 14, Ui.BLUE, Gravity.CENTER);
-            bond.setTypeface(Typeface.DEFAULT_BOLD);
+            bond.setTypeface(Look.bold());
             bond.setPadding(dp(10), dp(8), dp(10), dp(8));
             bond.setOnClickListener(v -> withPerms(() -> {
                 try { if (!d.d.createBond()) Util.toast(this, "No se pudo iniciar la vinculación"); }

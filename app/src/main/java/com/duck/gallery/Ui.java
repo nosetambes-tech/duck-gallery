@@ -21,7 +21,7 @@ final class Ui {
     static GradientDrawable round(Context c, int color, int radiusDp) {
         GradientDrawable g = new GradientDrawable();
         g.setColor(color);
-        g.setCornerRadius(dp(c, radiusDp));
+        Look.style(g, dp(c, radiusDp));
         return g;
     }
 
@@ -59,8 +59,8 @@ final class Ui {
     }
 
     static TextView pill(Context c, String s, Runnable run) {
-        TextView t = press(text(c, s, 15, Color.WHITE, Gravity.CENTER));
-        t.setTypeface(Typeface.DEFAULT_BOLD);
+        TextView t = press(text(c, s, 15, Look.onAccent(), Gravity.CENTER));
+        t.setTypeface(Look.bold());
         t.setBackground(round(c, BLUE, 28));
         t.setPadding(dp(c, 24), dp(c, 12), dp(c, 24), dp(c, 12));
         t.setOnClickListener(v -> run.run());
@@ -134,7 +134,7 @@ final class Ui {
             box.setPadding(0, dp(a, 8), 0, dp(a, 8));
             if (title != null) {
                 TextView t = text(a, title, 15, 0xFF999999, Gravity.START);
-                t.setTypeface(Typeface.DEFAULT_BOLD);
+                t.setTypeface(Look.bold());
                 t.setMaxLines(1);
                 t.setEllipsize(android.text.TextUtils.TruncateAt.END);
                 t.setPadding(dp(a, 22), dp(a, 10), dp(a, 22), dp(a, 8));

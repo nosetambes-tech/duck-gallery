@@ -75,7 +75,7 @@ final class MovePicker {
         box.addView(handle, h);
 
         TextView title = text(heading, 22, Look.text());
-        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setTypeface(Look.bold());
         title.setPadding(px(22), 0, px(22), 0);
         box.addView(title);
         String items = picking ? "Elige el álbum" : moving.size() == 1 ? "1 elemento" : moving.size() + " elementos";
@@ -190,7 +190,7 @@ final class MovePicker {
     private GradientDrawable round(int color, int radius) {
         GradientDrawable g = new GradientDrawable();
         g.setColor(color);
-        g.setCornerRadius(radius * dp);
+        Look.style(g, (int) (radius * dp));
         return g;
     }
 
@@ -233,7 +233,7 @@ final class MovePicker {
             String name = e.folder == null ? "Crear nuevo álbum"
                     : e.folder.equals(Util.ALBUMS) ? "Mis álbumes" : e.folder.getName();
             TextView n = text(name, 16, Look.text());
-            n.setTypeface(Typeface.DEFAULT_BOLD);
+            n.setTypeface(Look.bold());
             words.addView(n);
             words.addView(text(e.folder == null ? "Crea una carpeta y mueve ahí"
                     : "Interno  ·  " + (e.count == 1 ? "1 archivo" : e.count + " archivos") + free,

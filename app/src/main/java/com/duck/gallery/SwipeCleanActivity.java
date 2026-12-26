@@ -72,13 +72,13 @@ public class SwipeCleanActivity extends Activity {
         top.setPadding(dp(8), dp(4), dp(8), 0);
         top.addView(Ui.icon(this, R.drawable.ic_back, this::back), dp(48), dp(48));
         title = Ui.text(this, dir.getName(), 18, Look.text(), Gravity.START);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setTypeface(Look.bold());
         title.setMaxLines(1);
         title.setEllipsize(android.text.TextUtils.TruncateAt.END);
         title.setPadding(dp(6), 0, dp(6), 0);
         top.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
         review = Ui.text(this, "Revisar", 16, TEAL, Gravity.CENTER);
-        review.setTypeface(Typeface.DEFAULT_BOLD);
+        review.setTypeface(Look.bold());
         review.setPadding(dp(12), dp(8), dp(12), dp(8));
         review.setOnClickListener(v -> showReview());
         top.addView(review);
@@ -202,7 +202,7 @@ public class SwipeCleanActivity extends Activity {
 
     private TextView stamp(String text, int color, int gravity, float rot) {
         TextView t = Ui.text(this, text, 17, Color.WHITE, Gravity.CENTER);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTypeface(Look.bold());
         t.setPadding(dp(18), dp(8), dp(18), dp(8));
         t.setBackground(Ui.round(this, color, 22));
         t.setElevation(dp(8));
@@ -417,7 +417,7 @@ public class SwipeCleanActivity extends Activity {
 
     private TextView pill(String text, int fill, int ink, boolean outline) {
         TextView t = Ui.text(this, text, 16, ink, Gravity.CENTER);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTypeface(Look.bold());
         android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
         g.setCornerRadius(dp(28));
         if (outline) g.setStroke(dp(2), fill); else g.setColor(fill);
@@ -440,11 +440,11 @@ public class SwipeCleanActivity extends Activity {
         top.setPadding(dp(8), dp(8), dp(16), 0);
         top.addView(Ui.icon(this, R.drawable.ic_back, this::closeReview), dp(52), dp(52));
         TextView t = Ui.text(this, "Revisar", 24, Look.text(), Gravity.START);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTypeface(Look.bold());
         t.setPadding(dp(6), 0, 0, 0);
         top.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
         TextView keepGoing = Ui.text(this, "Seguir revisando", 15, TEAL, Gravity.CENTER);
-        keepGoing.setTypeface(Typeface.DEFAULT_BOLD);
+        keepGoing.setTypeface(Look.bold());
         keepGoing.setOnClickListener(x -> closeReview());
         top.addView(keepGoing);
         v.addView(top, -1, dp(60));
@@ -454,7 +454,7 @@ public class SwipeCleanActivity extends Activity {
         summary.setPadding(dp(20), dp(16), dp(20), dp(16));
         summary.setBackground(Ui.round(this, Look.card(), 26));
         TextView q = Ui.text(this, "", 21, Look.text(), Gravity.START);
-        q.setTypeface(Typeface.DEFAULT_BOLD);
+        q.setTypeface(Look.bold());
         summary.addView(q);
         TextView sub = Ui.text(this, "", 14, GREY(), Gravity.START);
         sub.setPadding(0, dp(4), 0, 0);

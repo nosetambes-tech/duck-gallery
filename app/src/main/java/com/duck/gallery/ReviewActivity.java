@@ -79,7 +79,7 @@ public class ReviewActivity extends Activity {
         h.setPadding(dp(4), dp(6), dp(16), dp(2));
         h.addView(Ui.icon(this, R.drawable.ic_close, this::finish), dp(48), dp(48));
         TextView t = Ui.text(this, title, 20, Look.text(), Gravity.START);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTypeface(Look.bold());
         h.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
         counter = Ui.text(this, "", 14, 0xFF999999, Gravity.END);
         h.addView(counter);
@@ -134,7 +134,7 @@ public class ReviewActivity extends Activity {
 
     private TextView tag(String s, int color, int gravity) {
         TextView t = Ui.text(this, s, 20, color, Gravity.CENTER);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTypeface(Look.bold());
         t.setBackground(Ui.round(this, 0xE6FFFFFF, 14));
         t.setPadding(dp(14), dp(6), dp(14), dp(6));
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-2, -2, gravity);
@@ -294,7 +294,7 @@ public class ReviewActivity extends Activity {
         ok.setBackground(Ui.round(this, GREEN, 60));
         c.addView(ok, dp(96), dp(96));
         TextView t = Ui.text(this, "¡Listo!", 26, Look.text(), Gravity.CENTER);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTypeface(Look.bold());
         t.setPadding(0, dp(18), 0, dp(6));
         c.addView(t);
         String s = deleted + (deleted == 1 ? " enviada" : " enviadas") + " a la papelera · " + kept + (kept == 1 ? " conservada" : " conservadas");
@@ -346,7 +346,7 @@ public class ReviewActivity extends Activity {
             tile.addView(im, -1, -1);
             Thumbs.load(im, g.get(k), g.get(k).lastModified(), 700);
             TextView badge = Ui.text(this, "", 12, Color.WHITE, Gravity.CENTER);
-            badge.setTypeface(Typeface.DEFAULT_BOLD);
+            badge.setTypeface(Look.bold());
             badge.setPadding(dp(10), dp(5), dp(10), dp(5));
             FrameLayout.LayoutParams bl = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.START);
             bl.setMargins(dp(10), dp(10), 0, 0);

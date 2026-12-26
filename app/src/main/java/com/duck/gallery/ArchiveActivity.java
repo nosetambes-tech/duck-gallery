@@ -731,7 +731,7 @@ public class ArchiveActivity extends Activity {
         words.setOrientation(LinearLayout.VERTICAL);
         words.setPadding(dp(12), dp(12), dp(8), 0);
         TextView n = Ui.text(this, name, 15, Look.text(), Gravity.START);
-        n.setTypeface(Typeface.DEFAULT_BOLD);
+        n.setTypeface(Look.bold());
         fit(n);
         words.addView(n, new LinearLayout.LayoutParams(-1, dp(22)));
         words.addView(Ui.text(this, count, 13, GREY, Gravity.START));
@@ -778,7 +778,7 @@ public class ArchiveActivity extends Activity {
         w.setOrientation(LinearLayout.VERTICAL);
         w.setPadding(dp(18), 0, 0, 0);
         TextView n = Ui.text(this, name, 18, Look.text(), Gravity.START);
-        n.setTypeface(Typeface.DEFAULT_BOLD);
+        n.setTypeface(Look.bold());
         w.addView(n);
         if (detail != null) w.addView(Ui.text(this, detail, 14, GREY, Gravity.START));
         r.addView(w, new LinearLayout.LayoutParams(0, -2, 1));
@@ -876,7 +876,7 @@ public class ArchiveActivity extends Activity {
             line.addView(Ui.text(this, "Usado " + size(used) + " / total " + size(st[0]), 14, GREY, Gravity.START),
                     new LinearLayout.LayoutParams(0, -2, 1));
             TextView more = Ui.text(this, "DETALLES", 14, Ui.BLUE, Gravity.END);
-            more.setTypeface(Typeface.DEFAULT_BOLD);
+            more.setTypeface(Look.bold());
             more.setPadding(dp(8), dp(8), 0, dp(8));
             more.setOnClickListener(v -> go(ANALYSIS, ROOT, 0));
             line.addView(more);
@@ -1027,14 +1027,14 @@ public class ArchiveActivity extends Activity {
         actions.setPadding(dp(8), dp(30), dp(8), dp(4));
         actions.addView(Ui.icon(this, R.drawable.ic_back, this::back), dp(52), dp(52));
         TextView t = Ui.text(this, text, 24, Look.text(), Gravity.START);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTypeface(Look.bold());
         t.setMaxLines(1);
         t.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
         t.setPadding(dp(6), 0, dp(6), 0);
         actions.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
         if (selecting) {
             TextView cancel = Ui.text(this, "Cancelar", 17, Look.text(), Gravity.CENTER);
-            cancel.setTypeface(Typeface.DEFAULT_BOLD);
+            cancel.setTypeface(Look.bold());
             cancel.setPadding(dp(16), dp(10), dp(16), dp(10));
             cancel.setOnClickListener(v -> { selecting = false; picked.clear(); reload(); });
             actions.addView(cancel);
@@ -1057,7 +1057,7 @@ public class ArchiveActivity extends Activity {
             if (screen == FOLDER) actions.addView(Ui.icon(this, R.drawable.ic_add, this::addMenu), dp(52), dp(52));
             if (screen == TRASH && !items.isEmpty()) {
                 TextView clear = Ui.text(this, "Vaciar", 16, Ui.BLUE, Gravity.CENTER);
-                clear.setTypeface(Typeface.DEFAULT_BOLD);
+                clear.setTypeface(Look.bold());
                 clear.setPadding(dp(14), dp(10), dp(14), dp(10));
                 clear.setOnClickListener(v -> Util.confirm(this, "¿Eliminar para siempre todo lo de la papelera?", () -> {
                     File[] all = Store.TRASH.listFiles();

@@ -41,7 +41,7 @@ public class MetaLabActivity extends Activity {
         hd.setPadding(Ui.dp(this, 4), Ui.dp(this, 4), Ui.dp(this, 4), 0);
         hd.addView(Ui.icon(this, R.drawable.ic_menu, this::drawer), Ui.dp(this, 48), Ui.dp(this, 48));
         TextView ht = Ui.text(this, "Privacidad", 20, Look.text(), Gravity.START);
-        ht.setTypeface(Typeface.DEFAULT_BOLD);
+        ht.setTypeface(Look.bold());
         ht.setPadding(Ui.dp(this, 6), 0, 0, 0);
         hd.addView(ht);
         page.addView(hd);
@@ -89,14 +89,14 @@ public class MetaLabActivity extends Activity {
     // ---------- small widgets ----------
     private TextView title(String s) {
         TextView t = Ui.text(this, s, 24, Look.text(), Gravity.START);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTypeface(Look.bold());
         t.setPadding(0, Ui.dp(this, 4), 0, Ui.dp(this, 6));
         return t;
     }
     private TextView sub(String s) { TextView t = Ui.text(this, s, 13, 0xFF999999, Gravity.START); t.setPadding(0, 0, 0, Ui.dp(this, 10)); return t; }
     private TextView head(String s) {
         TextView t = Ui.text(this, s, 15, Ui.BLUE, Gravity.START);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTypeface(Look.bold());
         t.setPadding(0, Ui.dp(this, 16), 0, Ui.dp(this, 6));
         return t;
     }
@@ -117,7 +117,7 @@ public class MetaLabActivity extends Activity {
     }
     private TextView button(String s, boolean main, Runnable r) {
         TextView t = Ui.text(this, s, 15, main ? Color.WHITE : Look.text(), Gravity.CENTER);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTypeface(Look.bold());
         t.setBackground(Ui.round(this, main ? Ui.BLUE : Look.card(), 24));
         t.setOnClickListener(v -> r.run());
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, Ui.dp(this, 48));
@@ -255,7 +255,7 @@ public class MetaLabActivity extends Activity {
         tx.setOrientation(LinearLayout.VERTICAL);
         tx.setPadding(Ui.dp(this, 14), 0, 0, 0);
         TextView n = Ui.text(this, f.getName(), 15, Look.text(), Gravity.START);
-        n.setTypeface(Typeface.DEFAULT_BOLD);
+        n.setTypeface(Look.bold());
         n.setMaxLines(2);
         tx.addView(n);
         tx.addView(Ui.text(this, r.format + " · " + size(r.size) + (r.width > 0 ? " · " + r.width + "×" + r.height : ""), 12, 0xFF999999, Gravity.START));
@@ -266,7 +266,7 @@ public class MetaLabActivity extends Activity {
         LinearLayout ind = box();
         TextView verdict = Ui.text(this, ident == 0 ? "No se encontraron datos que te identifiquen" : ident + (ident == 1 ? " dato que podría identificarte" : " datos que podrían identificarte"),
                 16, ident == 0 ? 0xFF4CBB50 : r.hasGps() ? 0xFFEF5A6F : 0xFFF07427, Gravity.START);
-        verdict.setTypeface(Typeface.DEFAULT_BOLD);
+        verdict.setTypeface(Look.bold());
         ind.addView(verdict);
         ind.addView(sub(r.hasGps() ? "Esta pista revela dónde estabas." : "Sin ubicación GPS."));
         int max = 1;
@@ -289,7 +289,7 @@ public class MetaLabActivity extends Activity {
             content.setVisibility(cat.equals(MetaScan.C_LOC) ? View.VISIBLE : View.GONE);
             for (MetaScan.Item i : items) content.addView(line(i.key, i.value, i.risk == MetaScan.LOC ? 0xFFEF5A6F : i.risk == MetaScan.IDENT ? 0xFFF07427 : Look.text()));
             TextView hd = Ui.text(this, (content.getVisibility() == View.VISIBLE ? "▾  " : "▸  ") + cat + " (" + items.size() + ")", 15, Look.text(), Gravity.START);
-            hd.setTypeface(Typeface.DEFAULT_BOLD);
+            hd.setTypeface(Look.bold());
             hd.setOnClickListener(v -> {
                 boolean open = content.getVisibility() != View.VISIBLE;
                 content.setVisibility(open ? View.VISIBLE : View.GONE);
@@ -421,7 +421,7 @@ public class MetaLabActivity extends Activity {
         add(title("Antes y después"));
         LinearLayout top = box();
         TextView pc = Ui.text(this, o.reduction < 0 ? "Sin datos identificables" : o.reduction + "% menos información identificable", 18, o.after.identifiable() == 0 ? 0xFF4CBB50 : 0xFFF07427, Gravity.START);
-        pc.setTypeface(Typeface.DEFAULT_BOLD);
+        pc.setTypeface(Look.bold());
         top.addView(pc);
         top.addView(line("Perfil", o.profile.name, Look.text()));
         top.addView(line("Datos identificables", o.before.identifiable() + " → " + o.after.identifiable(), Look.text()));
@@ -460,7 +460,7 @@ public class MetaLabActivity extends Activity {
         if (l.isEmpty()) return;
         LinearLayout b = box();
         TextView h = Ui.text(this, name + " (" + l.size() + ")", 15, color, Gravity.START);
-        h.setTypeface(Typeface.DEFAULT_BOLD);
+        h.setTypeface(Look.bold());
         b.addView(h);
         for (MetaScan.Item i : l) b.addView(line(i.key, i.value, Look.text()));
         add(b);

@@ -126,7 +126,7 @@ public class MainActivity extends Activity {
         compact.setBackgroundColor(Look.topBar());
         compact.setPadding(dp(16), 0, dp(8), 0);
         compactTitle = text("", 18, Gravity.START);
-        compactTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        compactTitle.setTypeface(Look.bold());
         compact.addView(compactTitle, new LinearLayout.LayoutParams(0, -2, 1));
         compactRefresh = icon(R.drawable.ic_restore, this::refreshAll);
         compact.addView(compactRefresh, dp(52), dp(52));
@@ -365,7 +365,7 @@ public class MainActivity extends Activity {
 
     private View cancelButton() {
         TextView t = text("Cancelar", 17, Gravity.CENTER);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTypeface(Look.bold());
         t.setPadding(dp(16), dp(10), dp(16), dp(10));
         t.setOnClickListener(v -> { clearSelection(); build(); });
         return t;
@@ -644,6 +644,11 @@ public class MainActivity extends Activity {
     }
 
     private void buildSettings() {
+        rows.add(wrap(setting(R.drawable.ic_sort, 0xFF7C9A65, "Diseño de la app",
+                Look.retro ? "Retro" : "Normal", () -> new Ui.Menu(this).title("Diseño de la app")
+                        .add("Normal", R.drawable.ic_photos, !Look.retro, () -> { Look.setRetro(this, false); recreate(); })
+                        .add("Retro (verde y monoespaciado)", R.drawable.ic_info, Look.retro, () -> { Look.setRetro(this, true); recreate(); })
+                        .show())));
         rows.add(wrap(setting(R.drawable.ic_palette, 0xFF9C5BE8, "Color de fondo",
                 Look.light ? "Blanco" : "Negro", () -> new Ui.Menu(this).title("Color de fondo")
                         .add("Negro", R.drawable.ic_night, !Look.light, () -> { Look.setLight(this, false); recreate(); })
@@ -955,7 +960,7 @@ public class MainActivity extends Activity {
             int res = menuIcon(label);
             if (res == -1) {
                 TextView gif = text("GIF", 11, Gravity.CENTER);
-                gif.setTypeface(Typeface.DEFAULT_BOLD);
+                gif.setTypeface(Look.bold());
                 gif.setTextColor(on ? Ui.BLUE : Look.text());
                 gif.setBackground(round(0x00000000, 4));
                 row.addView(gif, dp(24), dp(24));
@@ -1137,7 +1142,7 @@ public class MainActivity extends Activity {
         LinearLayout box = new LinearLayout(this);
         android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
         bg.setColor(Look.card());
-        bg.setCornerRadius(dp(34));
+        Look.style(bg, dp(34));
         box.setBackground(bg);
         FrameLayout outer = new FrameLayout(this);
         outer.setPadding(0, dp(30), dp(14), dp(14));
@@ -1212,7 +1217,7 @@ public class MainActivity extends Activity {
         head.addView(i, dp(20), dp(20));
         TextView h = text(heading.toUpperCase(new Locale("es")), 13, Gravity.START);
         h.setTextColor(0xFF999999);
-        h.setTypeface(Typeface.DEFAULT_BOLD);
+        h.setTypeface(Look.bold());
         h.setPadding(dp(10), 0, 0, 0);
         head.addView(h);
         col.addView(head);
@@ -1258,7 +1263,7 @@ public class MainActivity extends Activity {
         box.setBackground(round(Look.dialog(), 30));
         box.setPadding(dp(22), dp(22), dp(22), dp(12));
         TextView title = text("Cambiar diseño", 21, Gravity.START);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setTypeface(Look.bold());
         title.setPadding(0, 0, 0, dp(18));
         box.addView(title);
         final Dialog[] dlg = new Dialog[1];
@@ -1317,7 +1322,7 @@ public class MainActivity extends Activity {
         no.setOnClickListener(v -> d.dismiss());
         TextView ok = text("Aplicar", 15, Gravity.CENTER);
         ok.setTextColor(Color.WHITE);
-        ok.setTypeface(Typeface.DEFAULT_BOLD);
+        ok.setTypeface(Look.bold());
         ok.setBackground(round(Ui.BLUE, 23));
         ok.setPadding(dp(24), 0, dp(24), 0);
         ok.setOnClickListener(v -> {
@@ -1399,7 +1404,7 @@ public class MainActivity extends Activity {
                     a.setTextColor(0xFF999999);
                     row.addView(a, new LinearLayout.LayoutParams(0, -2, 1));
                     TextView b = text(l[1], 15, Gravity.END);
-                    b.setTypeface(Typeface.DEFAULT_BOLD);
+                    b.setTypeface(Look.bold());
                     row.addView(b);
                     LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(42));
                     lp.bottomMargin = dp(6);
@@ -2046,7 +2051,7 @@ public class MainActivity extends Activity {
         p.setPadding(0, dp(24), 0, dp(24));
         TextView head = text("Archivitos", 24, Gravity.START);
         head.setTextColor(Ui.BLUE);
-        head.setTypeface(Typeface.DEFAULT_BOLD);
+        head.setTypeface(Look.bold());
         head.setPadding(dp(24), dp(12), dp(24), dp(8));
         p.addView(head);
         // Summary of the gallery
@@ -2098,6 +2103,7 @@ public class MainActivity extends Activity {
             }
             m.show();
         }});
+        items.add(new Object[]{"e16", R.drawable.ic_sort, Look.retro ? "Diseño normal" : "Diseño retro", false, 1, (Runnable) () -> { Look.setRetro(this, !Look.retro); recreate(); }});
         items.add(new Object[]{"e7", R.drawable.ic_info, "Fijar esta pestaña como inicio", false, 1, (Runnable) () -> {
             setPref("startTab", tab);
             Util.toast(this, "Ahora la app abrirá en " + (tab == PHOTOS ? "Fotos" : "Álbumes"));
@@ -2124,7 +2130,7 @@ public class MainActivity extends Activity {
     private GradientDrawable round(int color, int radius) {
         GradientDrawable g = new GradientDrawable();
         g.setColor(color);
-        g.setCornerRadius(dp(radius));
+        Look.style(g, dp(radius));
         return g;
     }
 
@@ -2389,7 +2395,7 @@ public class MainActivity extends Activity {
             if (r.view != null) return r.view;
             if (r.label != null) {
                 TextView t = text(r.label, 17, Gravity.START);
-                t.setTypeface(Typeface.DEFAULT_BOLD);
+                t.setTypeface(Look.bold());
                 t.setPadding(dp(18), dp(18), dp(18), dp(10));
                 if (!selecting || r.group == null) return t;
                 LinearLayout line = new LinearLayout(MainActivity.this);
