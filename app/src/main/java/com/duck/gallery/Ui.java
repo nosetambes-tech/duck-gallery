@@ -77,7 +77,7 @@ final class Ui {
         i.setImageResource(iconRes);
         i.setColorFilter(Color.WHITE);
         i.setPadding(dp(c, 8), dp(c, 8), dp(c, 8), dp(c, 8));
-        i.setBackground(round(c, color, 20));
+        i.setBackground(round(c, Look.retro ? 0xFF7C9A65 : color, 20));
         line.addView(i, dp(c, 40), dp(c, 40));
         LinearLayout words = new LinearLayout(c);
         words.setOrientation(LinearLayout.VERTICAL);

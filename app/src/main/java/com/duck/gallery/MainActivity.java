@@ -649,6 +649,7 @@ public class MainActivity extends Activity {
                         .add("Normal", R.drawable.ic_photos, !Look.retro, () -> { Look.setRetro(this, false); recreate(); })
                         .add("Retro (verde y monoespaciado)", R.drawable.ic_info, Look.retro, () -> { Look.setRetro(this, true); recreate(); })
                         .show())));
+        if (!Look.retro) { // the retro design has its own colors
         rows.add(wrap(setting(R.drawable.ic_palette, 0xFF9C5BE8, "Color de fondo",
                 Look.light ? "Blanco" : "Negro", () -> new Ui.Menu(this).title("Color de fondo")
                         .add("Negro", R.drawable.ic_night, !Look.light, () -> { Look.setLight(this, false); recreate(); })
@@ -673,6 +674,7 @@ public class MainActivity extends Activity {
                     }
                     m.show();
                 })));
+        }
         rows.add(wrap(setting(R.drawable.ic_lock, 0xFF3F51B5, "Bóveda",
                 Vault.has(this) ? "Protegida con " + Vault.methodName(Vault.method(this)) + " · "
                         + Vault.count(this) + " archivos" : "Protege archivos con un código",
@@ -2085,7 +2087,7 @@ public class MainActivity extends Activity {
         items.add(new Object[]{"e1", R.drawable.ic_folder, "Álbumes", tab == ALBUMS, 0, (Runnable) () -> showTab(ALBUMS)});
         items.add(new Object[]{"e2", R.drawable.ic_camera, "Cámara", false, 0, (Runnable) this::openCamera});
         items.add(new Object[]{"e3", R.drawable.ic_sort, "Cambiar diseño", false, 1, (Runnable) this::changeDesign});
-        items.add(new Object[]{"e4", R.drawable.ic_palette, "Color del diseño", false, 1, (Runnable) () -> {
+        if (!Look.retro) items.add(new Object[]{"e4", R.drawable.ic_palette, "Color del diseño", false, 1, (Runnable) () -> {
             Ui.Menu m = new Ui.Menu(this).title("Color del diseño");
             for (int i = 0; i < Look.ACCENTS.length; i++) {
                 final int k = i;
@@ -2093,8 +2095,8 @@ public class MainActivity extends Activity {
             }
             m.show();
         }});
-        items.add(new Object[]{"e5", Look.light ? R.drawable.ic_night : R.drawable.ic_dot, Look.light ? "Fondo oscuro" : "Fondo claro", false, 1, (Runnable) () -> { Look.setLight(this, !Look.light); recreate(); }});
-        items.add(new Object[]{"e6", R.drawable.ic_letters, "Color de letras", false, 1, (Runnable) () -> {
+        if (!Look.retro) items.add(new Object[]{"e5", Look.light ? R.drawable.ic_night : R.drawable.ic_dot, Look.light ? "Fondo oscuro" : "Fondo claro", false, 1, (Runnable) () -> { Look.setLight(this, !Look.light); recreate(); }});
+        if (!Look.retro) items.add(new Object[]{"e6", R.drawable.ic_letters, "Color de letras", false, 1, (Runnable) () -> {
             int[] shown = {Look.light ? 0xFF000000 : 0xFFFFFFFF, 0xFF4A9BFF, 0xFFB57BFF};
             Ui.Menu m = new Ui.Menu(this).title("Color de letras");
             for (int i = 0; i < Look.INKS.length; i++) {
@@ -2173,7 +2175,7 @@ public class MainActivity extends Activity {
         ImageView i = new ImageView(this);
         i.setImageResource(res);
         i.setPadding(dp(8), dp(8), dp(8), dp(8));
-        i.setBackground(round(color, 20));
+        i.setBackground(round(Look.retro ? 0xFF7C9A65 : color, 20));
         line.addView(i, dp(40), dp(40));
         LinearLayout words = new LinearLayout(this);
         words.setOrientation(LinearLayout.VERTICAL);
@@ -2307,6 +2309,12 @@ public class MainActivity extends Activity {
         if (card) {
             c.root.setBackground(round(Look.card(), 22));
             c.root.setClipToOutline(true);
+            if (Look.retro) { // green square frame drawn over the cover picture
+                android.graphics.drawable.GradientDrawable frame = new android.graphics.drawable.GradientDrawable();
+                frame.setColor(Color.TRANSPARENT);
+                Look.style(frame, 0);
+                c.root.setForeground(frame);
+            }
         } else c.root.setBackgroundColor(Look.card());
         c.image = new ImageView(this);
         c.image.setScaleType(ImageView.ScaleType.CENTER_CROP);
