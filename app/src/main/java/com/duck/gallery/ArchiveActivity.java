@@ -477,6 +477,7 @@ public class ArchiveActivity extends Activity {
                     catch (RuntimeException e) { Util.toast(this, "No se pudo abrir"); }
                 })
                 .add("Extraer APK con otro nombre", R.drawable.ic_download, () -> extractApk(a))
+                .add("Guardar APK en otra carpeta…", R.drawable.ic_download, () -> saveApkAs(a))
                 .line()
                 .add("Desinstalar", R.drawable.ic_trash, () -> {
                     try { startActivity(new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + a.pkg))); }
@@ -494,23 +495,67 @@ public class ArchiveActivity extends Activity {
             busy.setVisibility(View.VISIBLE);
             new Thread(() -> {
                 boolean ok = false;
+                String why = "";
                 try (InputStream in = new FileInputStream(a.apk); OutputStream o = new FileOutputStream(out)) {
                     byte[] buf = new byte[1 << 16];
                     for (int n; (n = in.read(buf)) > 0; ) o.write(buf, 0, n);
                     ok = true;
                 } catch (IOException | RuntimeException e) {
                     out.delete();
+                    why = String.valueOf(e.getMessage());
                 }
                 final boolean good = ok;
+                final String reason = why;
                 runOnUiThread(() -> {
                     if (isDestroyed()) return;
                     busy.setVisibility(View.GONE);
-                    Util.toast(this, good ? "Guardado en Descargas/Apps" : "No se pudo extraer el APK");
+                    if (!good) {
+                        new Dlg(this).setTitle("No se pudo guardar en Descargas").setMessage(reason + "\n\n¿Quieres elegir tú la carpeta donde guardarlo?")
+                                .setPositiveButton("ELEGIR CARPETA", (d, w) -> saveApkAs(a)).setNegativeButton("CANCELAR", null).show();
+                        return;
+                    }
+                    Util.toast(this, "Guardado en Descargas/Apps");
                     invalidate();
                     startScan(true);
                 });
             }).start();
         });
+    }
+
+    private AppItem apkToSave;
+    private static final int SAVE_APK = 3902;
+
+    /** Lets the person choose where the APK goes (works even when the Download folder is closed to the app). */
+    private void saveApkAs(AppItem a) {
+        apkToSave = a;
+        try {
+            startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType("application/vnd.android.package-archive")
+                    .putExtra(Intent.EXTRA_TITLE, (a.label + (a.version == null ? "" : "_" + a.version)).replaceAll("[\\\\/:*?\"<>|]", "_") + ".apk"), SAVE_APK);
+        } catch (RuntimeException e) {
+            Util.toast(this, "No se pudo abrir el selector de carpetas");
+        }
+    }
+
+    private void writeApk(Uri to) {
+        final AppItem a = apkToSave;
+        if (a == null || a.apk == null) return;
+        busy.setVisibility(View.VISIBLE);
+        new Thread(() -> {
+            String err = null;
+            try (InputStream in = new FileInputStream(a.apk); OutputStream o = getContentResolver().openOutputStream(to)) {
+                byte[] buf = new byte[1 << 16];
+                for (int n; (n = in.read(buf)) > 0; ) o.write(buf, 0, n);
+            } catch (IOException | RuntimeException e) {
+                err = String.valueOf(e.getMessage());
+            }
+            final String bad = err;
+            runOnUiThread(() -> {
+                if (isDestroyed()) return;
+                busy.setVisibility(View.GONE);
+                Util.toast(this, bad == null ? "APK guardado" : "No se pudo guardar: " + bad);
+            });
+        }).start();
     }
 
     // ---- Content ----
@@ -1237,6 +1282,7 @@ public class ArchiveActivity extends Activity {
     }
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
+        if (request == SAVE_APK && result == RESULT_OK && data != null && data.getData() != null) { writeApk(data.getData()); return; }
         if (request != PICK || result != RESULT_OK || data == null) return;
         List<Uri> uris = new ArrayList<>();
         if (data.getClipData() != null) {
