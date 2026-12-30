@@ -915,6 +915,11 @@ public class MainActivity extends Activity {
             }
         }
         if (dir != null) {
+            names.add("Limpiar álbum");
+            runs.add(() -> {
+                if (Util.media(dir).isEmpty()) Util.toast(this, "Este álbum no tiene fotos ni videos");
+                else startActivity(new Intent(this, SwipeCleanActivity.class).putExtra("dir", dir.getPath()));
+            });
             names.add("Nuevo subálbum");
             runs.add(this::newAlbum);
         }
@@ -1024,6 +1029,7 @@ public class MainActivity extends Activity {
             case "Foto aleatoria": return R.drawable.ic_shuffle;
             case "Cambiar diseño": return R.drawable.ic_albums;
             case "Presentación": return R.drawable.ic_play;
+            case "Limpiar álbum": return R.drawable.ic_swipe;
             case "Estadísticas": return R.drawable.ic_usage;
             case "Fijar como inicio": return R.drawable.ic_pages;
             case "Crear álbum": return R.drawable.ic_add;
@@ -1062,7 +1068,6 @@ public class MainActivity extends Activity {
                 {"Favoritos", R.drawable.ic_heart, FAVORITES},
                 {"Recientes", R.drawable.ic_recent, RECENT},
                 {"Papelera", R.drawable.ic_trash, TRASH},
-                {"Limpiar", R.drawable.ic_swipe, CLEAN},
                 {"Notas", R.drawable.ic_note, NOTES},
                 {"Música", R.drawable.ic_music, MUSIC},
                 {"Documentos", R.drawable.ic_doc, DOCS},
@@ -2126,7 +2131,6 @@ public class MainActivity extends Activity {
         items.add(new Object[]{"e8", R.drawable.ic_play, "Presentación", false, 2, (Runnable) this::slideshow});
         items.add(new Object[]{"e9", R.drawable.ic_usage, "Estadísticas", false, 2, (Runnable) this::stats});
         items.add(new Object[]{"e10", R.drawable.ic_copy, "Detector de fotos", false, 2, (Runnable) this::findChooser});
-        items.add(new Object[]{"e11", R.drawable.ic_swipe, "Limpiar", false, 2, (Runnable) this::chooseCleanAlbum});
         items.add(new Object[]{"e12", R.drawable.ic_add, "Crear álbum", false, 2, (Runnable) this::newAlbum});
         items.add(new Object[]{"e13", R.drawable.ic_lock, "Crear una caja fuerte", false, 2, (Runnable) this::createVault});
         items.add(new Object[]{"e14", R.drawable.ic_restore, "Actualizar galería", false, 2, (Runnable) this::refreshAll});
