@@ -34,6 +34,15 @@ public class SwipeCleanActivity extends Activity {
     private static final int RED = 0xFFE0434B, GREEN = 0xFF2FB36B, GOLD = 0xFFF2B01E, TEAL = 0xFF2BB3A3;
 
     private File dir;
+    /** Photos picked by the detector (blurry or dark), cleaned in the same way as an album. */
+    static List<File> custom;
+    static String customTitle;
+
+    static void startWith(android.app.Activity a, String title, List<File> list) {
+        custom = new java.util.ArrayList<>(list);
+        customTitle = title;
+        a.startActivity(new Intent(a, SwipeCleanActivity.class).putExtra("list", true));
+    }
     private List<File> files;
     private int[] state;
     private int cur;
@@ -54,9 +63,11 @@ public class SwipeCleanActivity extends Activity {
         super.onCreate(b);
         String p = getIntent().getStringExtra("dir");
         dir = p == null ? null : new File(p);
-        if (dir == null || !dir.isDirectory()) { finish(); return; }
+        final boolean fromList = getIntent().getBooleanExtra("list", false) && custom != null;
+        if (!fromList && (dir == null || !dir.isDirectory())) { finish(); return; }
         files = new java.util.ArrayList<>();
-        for (java.io.File x : Util.media(dir)) if (!PhotoLock.is(x)) files.add(x);
+        if (fromList) { for (java.io.File x : custom) if (x.isFile() && !PhotoLock.is(x)) files.add(x); }
+        else for (java.io.File x : Util.media(dir)) if (!PhotoLock.is(x)) files.add(x);
         if (files.isEmpty()) { Util.toast(this, "Este álbum no tiene fotos ni videos"); finish(); return; }
         state = new int[files.size()];
 
@@ -71,7 +82,7 @@ public class SwipeCleanActivity extends Activity {
         top.setGravity(Gravity.CENTER_VERTICAL);
         top.setPadding(dp(8), dp(4), dp(8), 0);
         top.addView(Ui.icon(this, R.drawable.ic_back, this::back), dp(48), dp(48));
-        title = Ui.text(this, dir.getName(), 18, Look.text(), Gravity.START);
+        title = Ui.text(this, fromList ? customTitle : dir.getName(), 18, Look.text(), Gravity.START);
         title.setTypeface(Look.bold());
         title.setMaxLines(1);
         title.setEllipsize(android.text.TextUtils.TruncateAt.END);

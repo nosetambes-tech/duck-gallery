@@ -806,6 +806,7 @@ public class MainActivity extends Activity {
             return;
         }
         final List<File> all = new ArrayList<>(weak);
+        rows.add(wrap(pill("Limpiar deslizando (" + all.size() + ")", () -> SwipeCleanActivity.startWith(this, findMode == 1 ? "Fotos borrosas" : "Fotos oscuras", all))));
         rows.add(wrap(pill("Revisar rápido (" + all.size() + ")", () -> {
             List<List<File>> g = new ArrayList<>();
             for (File f : all) g.add(Collections.singletonList(f));
