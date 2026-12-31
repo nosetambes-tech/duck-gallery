@@ -136,6 +136,8 @@ public class ArchiveActivity extends Activity {
     private boolean selecting;
     private final List<Object> items = new ArrayList<>();
     private final Set<File> picked = new LinkedHashSet<>();
+    /** Opened by another screen (Bluetooth) to choose files: tap files to mark them, folders open, "Agregar" returns the paths. */
+    private boolean pickMode;
     private FrameLayout stage, busy;
     private ListView list;
     private BaseAdapter adapter;
@@ -153,6 +155,8 @@ public class ArchiveActivity extends Activity {
     @Override protected void onCreate(Bundle state) {
         Look.apply(this);
         super.onCreate(state);
+        pickMode = getIntent().getBooleanExtra("pick", false);
+        if (pickMode) selecting = true;
         if (state != null) {
             screen = state.getInt("screen", HOME);
             cat = state.getInt("cat");
@@ -1081,7 +1085,12 @@ public class ArchiveActivity extends Activity {
             TextView cancel = Ui.text(this, "Cancelar", 17, Look.text(), Gravity.CENTER);
             cancel.setTypeface(Look.bold());
             cancel.setPadding(dp(16), dp(10), dp(16), dp(10));
-            cancel.setOnClickListener(v -> { selecting = false; picked.clear(); reload(); });
+            cancel.setOnClickListener(v -> {
+                if (pickMode) { setResult(RESULT_CANCELED); finish(); return; }
+                selecting = false;
+                picked.clear();
+                reload();
+            });
             actions.addView(cancel);
         } else {
             if (screen == HOME) {
@@ -1135,6 +1144,84 @@ public class ArchiveActivity extends Activity {
         String n = f.getName().toLowerCase(Locale.ROOT);
         int dot = n.lastIndexOf('.');
         return dot < 0 ? "" : n.substring(dot + 1);
+    }
+
+    private static final class Art {
+        final android.graphics.drawable.Drawable d;
+        final boolean cover;
+        Art(android.graphics.drawable.Drawable d, boolean cover) { this.d = d; this.cover = cover; }
+    }
+
+    private final android.util.LruCache<String, Art> arts = new android.util.LruCache<>(300);
+    private final Set<String> noArt = java.util.Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<>());
+    private final java.util.concurrent.ExecutorService artPool = java.util.concurrent.Executors.newFixedThreadPool(2);
+
+    private void applyArt(Holder h, Art a) {
+        h.icon.setColorFilter(null);
+        h.icon.setPadding(0, 0, 0, 0);
+        h.icon.setImageDrawable(a.d);
+        if (a.cover) {
+            h.icon.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            h.icon.setBackground(Ui.round(this, 0xFF333333, 10));
+            h.icon.setClipToOutline(true);
+        } else {
+            h.icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            h.icon.setBackground(null);
+            h.icon.setClipToOutline(false);
+        }
+        h.iconBg = -1;
+    }
+
+    /** Shows what the file really contains: the icon of an APK, the cover of a song, the first picture of a folder. */
+    private void loadArt(Holder h, File f, int c) {
+        final boolean apk = f.isFile() && f.getName().toLowerCase(Locale.ROOT).endsWith(".apk");
+        if (!(apk || c == AUD || f.isDirectory())) return;
+        final String key = f.getPath() + "|" + f.lastModified();
+        Art have = arts.get(key);
+        if (have != null) { applyArt(h, have); h.icon.setTag(key); return; }
+        if (noArt.contains(key)) return;
+        h.icon.setTag(key);
+        artPool.execute(() -> {
+            Art made = null;
+            try {
+                if (apk) {
+                    android.content.pm.PackageManager pm = getPackageManager();
+                    android.content.pm.PackageInfo pi = pm.getPackageArchiveInfo(f.getPath(), 0);
+                    if (pi != null && pi.applicationInfo != null) {
+                        pi.applicationInfo.sourceDir = f.getPath();
+                        pi.applicationInfo.publicSourceDir = f.getPath();
+                        made = new Art(pi.applicationInfo.loadIcon(pm), false);
+                    }
+                } else if (c == AUD) {
+                    android.media.MediaMetadataRetriever mr = new android.media.MediaMetadataRetriever();
+                    try {
+                        mr.setDataSource(f.getPath());
+                        byte[] pic = mr.getEmbeddedPicture();
+                        if (pic != null) {
+                            android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
+                            o.inSampleSize = 4;
+                            android.graphics.Bitmap b = android.graphics.BitmapFactory.decodeByteArray(pic, 0, pic.length, o);
+                            if (b != null) made = new Art(new android.graphics.drawable.BitmapDrawable(getResources(), b), true);
+                        }
+                    } finally { mr.release(); }
+                } else {
+                    File[] kids = f.listFiles();
+                    if (kids != null) {
+                        Arrays.sort(kids, (x, y) -> x.getName().compareToIgnoreCase(y.getName()));
+                        for (File k : kids) {
+                            if (k.isFile() && Util.isMedia(k) && !PhotoLock.is(k)) {
+                                android.graphics.Bitmap b = Util.load(k, 160);
+                                if (b != null) { made = new Art(new android.graphics.drawable.BitmapDrawable(getResources(), b), true); break; }
+                            }
+                        }
+                    }
+                }
+            } catch (Throwable ignored) { }
+            if (made == null) { noArt.add(key); return; }
+            final Art art = made;
+            arts.put(key, art);
+            h.icon.post(() -> { if (key.equals(h.icon.getTag())) applyArt(h, art); });
+        });
     }
 
     private int categoryOf(File f) { return f.isDirectory() ? -1 : classify(f.getName()); }
@@ -1200,6 +1287,7 @@ public class ArchiveActivity extends Activity {
             h.icon.setPadding(dp(9), dp(9), dp(9), dp(9));
             int ic = f.isDirectory() ? 0xFFF0A93B : CAT_COLORS[c];
             if (h.iconBg != ic) { h.icon.setBackground(Ui.round(this, ic, 12)); h.iconBg = ic; }
+            loadArt(h, f, c);
         }
         String name = f.getName();
         if (screen == TRASH && name.indexOf('_') > 0) name = name.substring(name.indexOf('_') + 1);
@@ -1213,14 +1301,19 @@ public class ArchiveActivity extends Activity {
         h.check.setTextColor(on ? Ui.BLUE : GREY);
         h.line.setOnClickListener(v -> tap(f));
         h.line.setOnLongClickListener(v -> {
-            if (!selecting) { selecting = true; tap(f); }
+            if (pickMode) {
+                if (!picked.remove(f)) picked.add(f);
+                header = null;
+                buttons();
+                adapter.notifyDataSetChanged();
+            } else if (!selecting) { selecting = true; tap(f); }
             return true;
         });
         return outer;
     }
 
     private void tap(File f) {
-        if (selecting) {
+        if (selecting && !(pickMode && f.isDirectory())) {
             if (!picked.remove(f)) picked.add(f);
             header = null;
             buttons();
@@ -1347,6 +1440,18 @@ public class ArchiveActivity extends Activity {
 
     private void barContent() {
         bar.removeAllViews();
+        if (pickMode) {
+            bar.setVisibility(View.VISIBLE);
+            always(picked.isEmpty() ? "Marca archivos" : "Agregar (" + picked.size() + ")", R.drawable.ic_check, () -> {
+                if (picked.isEmpty()) { Util.toast(this, "Toca los archivos que quieres enviar"); return; }
+                String[] ps = new String[picked.size()];
+                int i = 0;
+                for (File f : picked) ps[i++] = f.getPath();
+                setResult(RESULT_OK, new Intent().putExtra("paths", ps));
+                finish();
+            });
+            return;
+        }
         boolean paste = !selecting && screen == FOLDER && !FileOps.clip.isEmpty();
         bar.setVisibility(selecting || paste ? View.VISIBLE : View.GONE);
         if (paste) {
@@ -1618,8 +1723,10 @@ public class ArchiveActivity extends Activity {
 
     private void back() {
         if (drawer.isOpen()) { drawer.close(); return; }
-        if (selecting) { selecting = false; picked.clear(); reload(); }
-        else if (screen == SEARCH) go(HOME, ROOT, 0);
+        if (pickMode) {
+            if (screen == HOME || (screen == FOLDER && isRoot(dir) && query.isEmpty())) { setResult(RESULT_CANCELED); finish(); return; }
+        } else if (selecting) { selecting = false; picked.clear(); reload(); return; }
+        if (screen == SEARCH) go(HOME, ROOT, 0);
         else if (!query.isEmpty()) { query = ""; reload(); }
         else if (screen == HOME) finish();
         else if (screen == FOLDER && !isRoot(dir)) { dir = dir.getParentFile(); reload(); list.setSelection(0); }

@@ -440,7 +440,7 @@ public class BluetoothActivity extends Activity implements BtHub.Listener {
         add.addView(tile("Galería", R.drawable.ic_photos, () -> startActivityForResult(new Intent(this, PickActivity.class)
                 .setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), REQ_GALLERY)), new LinearLayout.LayoutParams(0, -2, 1));
         add.addView(new View(this), dp(10), 1);
-        add.addView(tile("Archivos", R.drawable.ic_doc, () -> pick(REQ_FILES)), new LinearLayout.LayoutParams(0, -2, 1));
+        add.addView(tile("Archivos", R.drawable.ic_doc, () -> startActivityForResult(new Intent(this, ArchiveActivity.class).putExtra("pick", true), REQ_GALLERY)), new LinearLayout.LayoutParams(0, -2, 1));
         add.addView(new View(this), dp(10), 1);
         add.addView(tile("Carpeta", R.drawable.ic_folder, () -> MovePicker.pick(this, "Elige una carpeta para enviar", dir -> addFiles(Collections.singletonList(dir)))),
                 new LinearLayout.LayoutParams(0, -2, 1));
