@@ -727,8 +727,22 @@ public class MainActivity extends Activity {
     private void findChooser() {
         new Ui.Menu(this).title("¿Qué quieres buscar?")
                 .add("Fotos duplicadas", R.drawable.ic_copy, () -> { findMode = 0; findDuplicates(); })
-                .add("Fotos borrosas", R.drawable.ic_zoom_in, () -> { findMode = 1; findWeak(); })
-                .add("Fotos oscuras", R.drawable.ic_night, () -> { findMode = 2; findWeak(); })
+                .add("Fotos borrosas", R.drawable.ic_zoom_in, () -> chooseScope(1))
+                .add("Fotos oscuras", R.drawable.ic_night, () -> chooseScope(2))
+                .show();
+    }
+
+    private File findDir; // album being analyzed; null = the whole gallery
+
+    /** Blurry and dark photos are analyzed one album at a time, which is much faster than the whole gallery. */
+    private void chooseScope(int mode) {
+        new Ui.Menu(this).title(mode == 1 ? "Fotos borrosas" : "Fotos oscuras")
+                .add("Elegir un álbum (rápido)", R.drawable.ic_albums, () -> MovePicker.pick(this, "Analizar álbum", d -> {
+                    findMode = mode;
+                    findDir = d;
+                    findWeak();
+                }))
+                .add("Toda la galería (lento)", R.drawable.ic_photos, () -> { findMode = mode; findDir = null; findWeak(); })
                 .show();
     }
 
@@ -736,7 +750,9 @@ public class MainActivity extends Activity {
         weak = null;
         open(DUPLICATES);
         final int mode = findMode;
-        List<File> files = new ArrayList<>(library.media);
+        final File only = findDir;
+        List<File> files = new ArrayList<>();
+        for (File f : library.media) if (only == null || only.equals(f.getParentFile())) files.add(f);
         scanner.execute(() -> {
             List<File> bad = new ArrayList<>();
             for (File f : files) {
@@ -1582,7 +1598,7 @@ public class MainActivity extends Activity {
     private String title() {
         if (dir != null) return name(dir);
         String[] screens = {"", "Videos", "Favoritos", "Recientes", "Papelera", "Ajustes", "Duplicados"};
-        if (screen == DUPLICATES) return findMode == 1 ? "Fotos borrosas" : findMode == 2 ? "Fotos oscuras" : "Duplicados";
+        if (screen == DUPLICATES) return findMode == 0 ? "Duplicados" : (findMode == 1 ? "Fotos borrosas" : "Fotos oscuras") + (findDir == null ? "" : " · " + findDir.getName());
         if (screen != NONE) return screens[screen];
         return tab == PHOTOS ? "Fotos" : "Álbumes";
     }
