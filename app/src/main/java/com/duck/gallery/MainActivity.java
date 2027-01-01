@@ -231,6 +231,7 @@ public class MainActivity extends Activity {
         if (loaded) { // hidden albums and favorites take effect at once
             library = Library.of(library.raw);
             Library.cached = library;
+            MovePicker.warm();
         }
         build();
         if (screen == DUPLICATES) return;
@@ -244,12 +245,14 @@ public class MainActivity extends Activity {
                     if (isDestroyed() || loaded) return;
                     library = disk;
                     Library.cached = disk;
+                    MovePicker.warm();
                     loaded = true;
                     build();
                 });
             }
             Library l = Library.scan();
             Library.cached = l;
+            MovePicker.warm();
             Library.save(l, saved);
             runOnUiThread(() -> {
                 if (mine != scans || isDestroyed()) return;

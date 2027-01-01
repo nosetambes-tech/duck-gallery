@@ -8,6 +8,7 @@ import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.os.StatFs;
+import android.text.TextUtils;
 import android.text.format.Formatter;
 import android.view.*;
 import android.widget.*;
@@ -16,24 +17,59 @@ import java.util.*;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-/** Bottom sheet to choose the destination album: covers, counts and sub-albums under their album. */
+/**
+ * Bottom sheet to choose the destination album. Only the main albums are listed; an album that has
+ * sub-albums shows an arrow to open them. The main list is prepared in advance ({@link #warm}) so the sheet opens at once.
+ */
 final class MovePicker {
-    private static final class Entry {
+    private static final int NEW = 0, BACK = 1, HERE = 2, ALBUM = 3;
+
+    static final class Entry {
+        int kind = ALBUM;
         File folder; // null = "new album"
         File cover;
-        int depth, count;
+        int direct, total;
+        volatile boolean hasSub;
+    }
+
+    // ---- prepared list of the main albums ----
+    private static volatile Library warmLib;
+    private static volatile List<Entry> warmTop;
+    private static volatile boolean warming;
+
+    /** Call after the library is loaded: prepares the album list in the background. */
+    static void warm() {
+        final Library lib = Library.cached;
+        if (lib == null || lib == warmLib || warming) return;
+        warming = true;
+        Thread t = new Thread(() -> {
+            try {
+                List<Entry> top = top(lib, Collections.<File>emptyList(), false);
+                markSubs(top, Store.hidden(), Collections.<File>emptyList(), null);
+                warmTop = top;
+                warmLib = lib;
+            } catch (Throwable ignored) {
+            } finally { warming = false; }
+        }, "picker-warm");
+        t.setPriority(Thread.MIN_PRIORITY);
+        t.start();
     }
 
     private final Activity activity;
     private final List<File> moving;
     private final Util.FolderAction action;
     private final List<Entry> entries = new ArrayList<>();
-    private final ExecutorService pool = Executors.newFixedThreadPool(3);
+    private final ExecutorService pool = Executors.newFixedThreadPool(2);
     private final float dp;
+    private final ArrayDeque<File> trail = new ArrayDeque<>(); // albums opened so far
     private Dialog sheet;
+    private Rows rows;
+    private TextView summary;
+    private String items = "";
     private String free = "";
     private String heading = "Mover a álbum";
     private boolean picking; // choosing an album to work on, not a destination
+    private int level;       // bumps on every navigation so late results are ignored
 
     static void show(Activity a, Collection<File> moving, Util.FolderAction action) {
         if (!moving.isEmpty()) new MovePicker(a, new ArrayList<>(moving), action).open();
@@ -78,15 +114,14 @@ final class MovePicker {
         title.setTypeface(Look.bold());
         title.setPadding(px(22), 0, px(22), 0);
         box.addView(title);
-        String items = picking ? "Elige el álbum" : moving.size() == 1 ? "1 elemento" : moving.size() + " elementos";
-        TextView summary = text(items, 14, 0xFF999999);
+        items = picking ? "Elige el álbum" : moving.size() == 1 ? "1 elemento" : moving.size() + " elementos";
+        summary = text(items, 14, 0xFF999999);
         summary.setPadding(px(22), px(10), px(22), px(10));
         box.addView(summary);
 
         ListView list = new ListView(activity);
         list.setDivider(null);
-        Rows rows = new Rows();
-        if (!picking) entries.add(new Entry());
+        rows = new Rows();
         list.setAdapter(rows);
         list.setOnItemClickListener((p, v, i, id) -> choose(entries.get(i)));
         box.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
@@ -96,25 +131,39 @@ final class MovePicker {
         Window w = sheet.getWindow();
         w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
         w.setGravity(Gravity.BOTTOM);
-        sheet.show();
         w.setLayout(-1, (int) (activity.getResources().getDisplayMetrics().heightPixels * 0.85f));
 
-        new Thread(() -> {
+        // main albums: ready-made when possible, otherwise built in the background
+        Library lib = Library.cached;
+        List<Entry> ready = warmTop;
+        if (lib != null && lib == warmLib && ready != null && !hasFolders()) {
+            if (!picking) entries.add(newEntry());
+            entries.addAll(ready);
+        } else {
+            if (!picking) entries.add(newEntry());
+            loadTop();
+        }
+        sheet.show();
+
+        if (!picking) pool.execute(() -> {
             long bytes = 0;
             for (File f : moving) bytes += size(f);
-            List<Entry> found = albums();
             String total = Formatter.formatFileSize(activity, bytes);
-            String left = picking ? "" : Formatter.formatFileSize(activity, new StatFs(Util.ROOT.getPath()).getAvailableBytes());
+            String left = Formatter.formatFileSize(activity, new StatFs(Util.ROOT.getPath()).getAvailableBytes());
             activity.runOnUiThread(() -> {
                 if (!sheet.isShowing()) return;
-                if (!picking) {
-                    summary.setText(items + "  ·  " + total);
-                    free = "  ·  " + left + " libres";
-                }
-                entries.addAll(found);
+                items = items + "  ·  " + total;
+                free = "  ·  " + left + " libres";
+                if (trail.isEmpty()) summary.setText(items);
                 rows.notifyDataSetChanged();
             });
-        }).start();
+        });
+    }
+
+    private Entry newEntry() {
+        Entry e = new Entry();
+        e.kind = NEW;
+        return e;
     }
 
     private static long size(File f) {
@@ -125,54 +174,131 @@ final class MovePicker {
         return total;
     }
 
-    private List<Entry> albums() {
-        if (picking) return pickable();
-        Library library = Library.cached != null ? Library.cached : Library.scan();
+    // ---- building the lists ----
+
+    private static List<Entry> top(Library library, List<File> moving, boolean picking) {
         List<File> top = library.albums();
         top.sort(Comparator.<File>comparingInt(f ->
                         f.getName().equals("Camera") ? 0 : f.getName().equals("DCIM") ? 1 : 2)
                 .thenComparing(File::getName, String.CASE_INSENSITIVE_ORDER));
-        Set<String> hidden = Store.hidden();
         List<Entry> out = new ArrayList<>();
-        for (File f : top) add(out, library, hidden, f, 0);
+        for (File f : top) {
+            if (inside(moving, f)) continue;
+            out.add(entry(library, f, picking));
+        }
         return out;
     }
 
-    private List<Entry> pickable() {
-        Library library = Library.cached != null ? Library.cached : Library.scan();
-        List<File> top = library.albums();
-        top.sort(Comparator.<File>comparingInt(f ->
-                        f.getName().equals("Camera") ? 0 : f.getName().equals("DCIM") ? 1 : 2)
-                .thenComparing(File::getName, String.CASE_INSENSITIVE_ORDER));
-        Set<String> hidden = Store.hidden();
-        List<Entry> out = new ArrayList<>();
-        for (File f : top) add(out, library, hidden, f, 0);
-        return out;
-    }
-
-    private void add(List<Entry> out, Library library, Set<String> hidden, File folder, int depth) {
-        // A folder can't be moved into itself.
+    /** A folder can't be moved into itself. */
+    private static boolean inside(List<File> moving, File folder) {
         for (File m : moving)
-            if (m.isDirectory() && (folder.getPath() + "/").startsWith(m.getPath() + "/")) return;
+            if (m.isDirectory() && (folder.getPath() + "/").startsWith(m.getPath() + "/")) return true;
+        return false;
+    }
+
+    private static Entry entry(Library library, File folder, boolean picking) {
         Entry e = new Entry();
         e.folder = folder;
-        e.depth = depth;
         Library.Info info = library.info(folder);
         e.cover = info.cover;
-        e.count = picking ? info.direct : info.total;
-        boolean container = Library.isContainer(folder);
-        if (container && !picking) {
-            List<File> own = Util.media(folder);
-            e.cover = own.isEmpty() ? null : own.get(0);
-            e.count = own.size();
+        e.direct = info.direct;
+        e.total = info.total;
+        return e;
+    }
+
+    /** Finds which albums have sub-albums (one folder listing each) and tells the screen when done. */
+    private static void markSubs(List<Entry> list, Set<String> hidden, List<File> moving, Runnable changed) {
+        int n = 0;
+        for (Entry e : new ArrayList<>(list)) {
+            if (e.folder == null || e.kind != ALBUM) continue;
+            for (File sub : Util.folders(e.folder)) {
+                if (hidden.contains(sub.getPath()) || inside(moving, sub)) continue;
+                e.hasSub = true;
+                break;
+            }
+            if (changed != null && ++n % 12 == 0) changed.run();
         }
-        out.add(e);
-        if (container || depth >= 4) return; // a container's folders are already listed on their own
-        for (File sub : Util.folders(folder))
-            if (!hidden.contains(sub.getPath())) add(out, library, hidden, sub, depth + 1);
+        if (changed != null) changed.run();
+    }
+
+    private void loadTop() {
+        final int my = ++level;
+        pool.execute(() -> {
+            Library lib = Library.cached != null ? Library.cached : Library.scan();
+            List<Entry> top = top(lib, moving, picking);
+            Set<String> hidden = Store.hidden();
+            activity.runOnUiThread(() -> {
+                if (my != level || !sheet.isShowing()) return;
+                entries.clear();
+                if (!picking) entries.add(newEntry());
+                entries.addAll(top);
+                rows.notifyDataSetChanged();
+            });
+            markSubs(top, hidden, moving, () -> activity.runOnUiThread(() -> {
+                if (my == level && sheet.isShowing()) rows.notifyDataSetChanged();
+            }));
+        });
+    }
+
+    private void openAlbum(File album) {
+        trail.push(album);
+        final int my = ++level;
+        summary.setText(breadcrumb());
+        entries.clear();
+        Entry back = new Entry();
+        back.kind = BACK;
+        entries.add(back);
+        Entry here = entry(Library.cached != null ? Library.cached : new Library(), album, picking);
+        here.kind = HERE;
+        entries.add(here);
+        rows.notifyDataSetChanged();
+        pool.execute(() -> {
+            Library lib = Library.cached != null ? Library.cached : new Library();
+            Set<String> hidden = Store.hidden();
+            List<Entry> subs = new ArrayList<>();
+            for (File sub : Util.folders(album)) {
+                if (hidden.contains(sub.getPath()) || inside(moving, sub)) continue;
+                subs.add(entry(lib, sub, picking));
+            }
+            activity.runOnUiThread(() -> {
+                if (my != level || !sheet.isShowing()) return;
+                entries.addAll(subs);
+                rows.notifyDataSetChanged();
+            });
+            markSubs(subs, hidden, moving, () -> activity.runOnUiThread(() -> {
+                if (my == level && sheet.isShowing()) rows.notifyDataSetChanged();
+            }));
+        });
+    }
+
+    private String breadcrumb() {
+        List<String> names = new ArrayList<>();
+        for (File f : trail) names.add(0, f.getName());
+        return TextUtils.join("  ›  ", names);
+    }
+
+    private void goBack() {
+        if (trail.isEmpty()) return;
+        trail.pop();
+        if (trail.isEmpty()) {
+            summary.setText(items);
+            Library lib = Library.cached;
+            List<Entry> ready = warmTop;
+            level++;
+            if (lib != null && lib == warmLib && ready != null && !hasFolders()) {
+                entries.clear();
+                if (!picking) entries.add(newEntry());
+                entries.addAll(ready);
+                rows.notifyDataSetChanged();
+            } else loadTop();
+        } else {
+            File parent = trail.pop();
+            openAlbum(parent);
+        }
     }
 
     private void choose(Entry e) {
+        if (e.kind == BACK) { goBack(); return; }
         if (e.folder != null) {
             sheet.dismiss();
             action.run(e.folder);
@@ -202,6 +328,13 @@ final class MovePicker {
         return t;
     }
 
+    private int count(Entry e) { return picking ? e.direct : e.total; }
+
+    private boolean hasFolders() {
+        for (File m : moving) if (m.isDirectory()) return true;
+        return false;
+    }
+
     private class Rows extends BaseAdapter {
         public int getCount() { return entries.size(); }
         public Object getItem(int i) { return entries.get(i); }
@@ -212,7 +345,15 @@ final class MovePicker {
             Entry e = entries.get(i);
             LinearLayout line = new LinearLayout(activity);
             line.setGravity(Gravity.CENTER_VERTICAL);
-            line.setPadding(px(22 + 20 * e.depth), px(8), px(22), px(8));
+            line.setPadding(px(22), px(8), px(10), px(8));
+
+            if (e.kind == BACK) {
+                TextView back = text("‹  Volver", 16, Ui.BLUE);
+                back.setTypeface(Look.bold());
+                back.setPadding(0, px(10), 0, px(10));
+                line.addView(back);
+                return line;
+            }
 
             ImageView image = new ImageView(activity);
             image.setBackground(round(e.folder == null ? Ui.BLUE : Look.card(), 14));
@@ -231,14 +372,28 @@ final class MovePicker {
             words.setOrientation(LinearLayout.VERTICAL);
             words.setPadding(px(14), 0, 0, 0);
             String name = e.folder == null ? "Crear nuevo álbum"
+                    : e.kind == HERE ? "Este álbum: " + e.folder.getName()
                     : e.folder.equals(Util.ALBUMS) ? "Mis álbumes" : e.folder.getName();
             TextView n = text(name, 16, Look.text());
             n.setTypeface(Look.bold());
+            n.setSingleLine();
+            n.setEllipsize(TextUtils.TruncateAt.END);
             words.addView(n);
             words.addView(text(e.folder == null ? "Crea una carpeta y mueve ahí"
-                    : "Interno  ·  " + (e.count == 1 ? "1 archivo" : e.count + " archivos") + free,
+                    : "Interno  ·  " + (count(e) == 1 ? "1 archivo" : count(e) + " archivos") + free,
                     13, 0xFF999999));
-            line.addView(words);
+            line.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
+
+            if (e.hasSub && e.kind == ALBUM) {
+                TextView arrow = text("›", 28, Ui.BLUE);
+                arrow.setGravity(Gravity.CENTER);
+                arrow.setTypeface(Look.bold());
+                arrow.setBackground(round(Look.card(), 14));
+                arrow.setOnClickListener(v -> openAlbum(e.folder));
+                LinearLayout.LayoutParams al = new LinearLayout.LayoutParams(px(48), px(48));
+                al.leftMargin = px(8);
+                line.addView(arrow, al);
+            }
             return line;
         }
     }
