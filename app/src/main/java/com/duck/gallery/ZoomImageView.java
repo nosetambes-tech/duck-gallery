@@ -25,6 +25,8 @@ final class ZoomImageView extends ImageView {
     View.OnTouchListener pager;
     /** Optional: called on a single tap (after it is clear it is not a double tap). */
     Runnable tap;
+    /** Optional: replaces the double-tap zoom (pinch still zooms). */
+    Runnable doubleTap;
     private boolean paging;
 
     ZoomImageView(Context c, Swipe swipe) {
@@ -41,6 +43,7 @@ final class ZoomImageView extends ImageView {
             @Override public boolean onDown(MotionEvent e) { return true; }
 
             @Override public boolean onDoubleTap(MotionEvent e) {
+                if (doubleTap != null) { doubleTap.run(); return true; }
                 if (zoomed()) fit(); else zoomBy(2.5f, e.getX(), e.getY());
                 return true;
             }

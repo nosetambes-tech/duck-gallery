@@ -657,6 +657,19 @@ public class MainActivity extends Activity {
                     }
                     mm.show();
                 })));
+        rows.add(wrap(setting(R.drawable.ic_swipe, 0xFF7C9A65, "Sensibilidad al deslizar",
+                Look.SENS_NAMES[Look.sensLevel(this)], () -> {
+                    Ui.Menu mm = new Ui.Menu(this).title("Sensibilidad al deslizar");
+                    for (int i = 0; i < Look.SENS_NAMES.length; i++) {
+                        final int k = i;
+                        mm.add(Look.SENS_NAMES[i], R.drawable.ic_swipe, Look.sensLevel(this) == i, () -> {
+                            Look.setSens(this, k);
+                            Util.toast(this, "Sensibilidad: " + Look.SENS_NAMES[k] + " (más alta = basta deslizar menos)");
+                            build();
+                        });
+                    }
+                    mm.show();
+                })));
         rows.add(wrap(setting(R.drawable.ic_sort, 0xFF7C9A65, "Diseño de la app",
                 Look.retro ? "Retro" : "Normal", () -> new Ui.Menu(this).title("Diseño de la app")
                         .add("Normal", R.drawable.ic_photos, !Look.retro, () -> { Look.setRetro(this, false); recreate(); })

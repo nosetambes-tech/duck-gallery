@@ -222,6 +222,7 @@ public class ReviewActivity extends Activity {
                 vt.addMovement(e);
                 float dx = e.getRawX() - downX;
                 if (!dragging && Math.abs(dx) > dp(10) && Math.abs(dx) > Math.abs(e.getRawY() - downY)) dragging = true;
+                dx *= Look.sens;
                 if (dragging) {
                     card.setTranslationX(dx);
                     card.setRotation(dx / w * 12f);
@@ -234,14 +235,14 @@ public class ReviewActivity extends Activity {
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_CANCEL: {
                 vt.computeCurrentVelocity(1000);
-                float vx = vt.getXVelocity(), dx = e.getRawX() - downX;
+                float vx = vt.getXVelocity(), dx = (e.getRawX() - downX) * Look.sens;
                 vt.recycle();
                 vt = null;
                 if (!dragging) {
                     if (e.getActionMasked() == MotionEvent.ACTION_UP) toggleZoom();
                     return true;
                 }
-                if (Math.abs(dx) > w * 0.3f || Math.abs(vx) > 1400 && Math.abs(dx) > dp(40)) decide(Math.abs(dx) > w * 0.3f ? dx < 0 : vx < 0);
+                if (Math.abs(dx) > w * 0.3f || Math.abs(vx) > 1400 / Look.sens && Math.abs(dx) > dp(40)) decide(Math.abs(dx) > w * 0.3f ? dx < 0 : vx < 0);
                 else {
                     card.animate().translationX(0).rotation(0).setDuration(180).start();
                     delTag.animate().alpha(0f).setDuration(120).start();

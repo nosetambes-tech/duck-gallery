@@ -19,6 +19,15 @@ final class Look {
     static boolean retro;
     static final int RETRO_TEXT = 0xFFA9B88F, RETRO_BG = 0xFF1B211A, RETRO_LINE = 0xFF8FA07A;
 
+    /** Swipe sensitivity for the whole app: 0.6 (very low) to 1.7 (very high). Higher means shorter swipes are enough. */
+    static final float[] SENS = {0.6f, 0.8f, 1.0f, 1.3f, 1.7f};
+    static final String[] SENS_NAMES = {"Muy baja", "Baja", "Normal", "Alta", "Muy alta"};
+    static float sens = 1f;
+    static int sensLevel(Context c) { return Math.max(0, Math.min(SENS.length - 1, prefs(c).getInt("sens", 2))); }
+    static void setSens(Context c, int level) { prefs(c).edit().putInt("sens", level).apply(); sens = SENS[Math.max(0, Math.min(SENS.length - 1, level))]; }
+    /** Fling speed (px/s) below which a fling is ignored; only needed when sensitivity is lower than normal. */
+    static boolean flingOk(float vx) { return sens >= 1f || Math.abs(vx) > 1500f * (1f - sens); }
+
     private static SharedPreferences prefs(Context c) {
         return c.getSharedPreferences("look", Context.MODE_PRIVATE);
     }
@@ -26,6 +35,7 @@ final class Look {
     /** Call before super.onCreate so dialogs and system bars follow the choice too. */
     static void apply(Activity a) {
         retro = prefs(a).getBoolean("retro", false);
+        sens = SENS[sensLevel(a)];
         light = !retro && prefs(a).getBoolean("light", false);
         ink = prefs(a).getInt("ink", 0);
         if (retro) {

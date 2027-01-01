@@ -103,9 +103,20 @@ public class ViewerActivity extends Activity {
 
         // Swipe left/right to change photo.
         GestureDetector g = new GestureDetector(this, new GestureDetector.SimpleOnGestureListener() {
-            @Override public boolean onDown(MotionEvent e) { return true; }
+            private float ax, ay;
+            private boolean stepped;
+            @Override public boolean onDown(MotionEvent e) { ax = 0; ay = 0; stepped = false; return true; }
+            @Override public boolean onScroll(MotionEvent a, MotionEvent b, float dx, float dy) {
+                ax += dx; ay += dy;
+                // with high sensitivity a short slide is enough to change photo
+                if (Look.sens > 1.01f && !stepped && Math.abs(ax) > Ui.dp(ViewerActivity.this, 110) / Look.sens && Math.abs(ax) > Math.abs(ay) * 1.5f) {
+                    stepped = true;
+                    step(ax > 0 ? 1 : -1);
+                }
+                return false;
+            }
             @Override public boolean onFling(MotionEvent a, MotionEvent b, float vx, float vy) {
-                if (Math.abs(vx) > Math.abs(vy)) step(vx < 0 ? 1 : -1);
+                if (!stepped && Math.abs(vx) > Math.abs(vy) && Look.flingOk(vx)) { stepped = true; step(vx < 0 ? 1 : -1); }
                 return true;
             }
         });
@@ -118,7 +129,7 @@ public class ViewerActivity extends Activity {
                 return true;
             }
             @Override public boolean onFling(MotionEvent a, MotionEvent b, float vx, float vy) {
-                if (Math.abs(vx) > Math.abs(vy)) step(vx < 0 ? 1 : -1);
+                if (Math.abs(vx) > Math.abs(vy) && Look.flingOk(vx)) step(vx < 0 ? 1 : -1);
                 return true;
             }
             @Override public void onLongPress(MotionEvent e) {

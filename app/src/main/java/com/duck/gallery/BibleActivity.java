@@ -88,7 +88,7 @@ public class BibleActivity extends Activity implements BibleSections.Host {
             @Override public boolean onFling(MotionEvent e1, MotionEvent e2, float vx, float vy) {
                 if (e1 == null || e2 == null || selBar.getVisibility() == View.VISIBLE) return false;
                 float dx = e2.getX() - e1.getX(), dy = e2.getY() - e1.getY();
-                if (Math.abs(dx) > dp(110) && Math.abs(dx) > Math.abs(dy) * 2.2f && Math.abs(vx) > 600) {
+                if (Math.abs(dx) > dp(110) / Look.sens && Math.abs(dx) > Math.abs(dy) * 2.2f && Math.abs(vx) > 600 / Look.sens) {
                     if (dx < 0) step(1); else step(-1);
                     return true;
                 }

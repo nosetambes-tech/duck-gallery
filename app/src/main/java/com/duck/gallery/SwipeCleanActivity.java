@@ -336,7 +336,7 @@ public class SwipeCleanActivity extends Activity {
                 float dx = e.getRawX() - downX;
                 if (Math.abs(dx) > dp(3)) moved = true;
                 if (!moved) return true;
-                dx *= 1.3f; // the photo runs a little ahead of the finger
+                dx *= 1.3f * Look.sens; // the photo runs a little ahead of the finger
                 photo.setTranslationX(dx);
                 photo.setRotation(dx / Math.max(1, card.getWidth()) * 16f);
                 float f = Math.min(1f, Math.abs(dx) / (card.getWidth() * 0.2f));
@@ -355,8 +355,8 @@ public class SwipeCleanActivity extends Activity {
                 tracker.recycle();
                 tracker = null;
                 if (!moved) return true;
-                dx *= 1.3f;
-                boolean far = Math.abs(dx) > card.getWidth() * 0.14f || (Math.abs(vx) > 500 && Math.abs(dx) > dp(14));
+                dx *= 1.3f * Look.sens;
+                boolean far = Math.abs(dx) > card.getWidth() * 0.14f || (Math.abs(vx) > 500 / Look.sens && Math.abs(dx) > dp(14) / Look.sens);
                 if (far && e.getActionMasked() == MotionEvent.ACTION_UP) decide(dx < 0 ? DELETE : KEEP, dx < 0 ? -1 : 1);
                 else snapBack();
                 return true;
