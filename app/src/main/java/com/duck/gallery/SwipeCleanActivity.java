@@ -173,7 +173,8 @@ public class SwipeCleanActivity extends Activity {
 
         setContentView(root);
         cur = 0;
-        refresh();
+        // first picture only after the screen has a size, otherwise it is fitted to nothing
+        root.post(() -> { if (!isDestroyed()) refresh(); });
     }
 
     @Override protected void onDestroy() {
@@ -270,7 +271,7 @@ public class SwipeCleanActivity extends Activity {
                 Bitmap big = Util.load(f, 1600);
                 if (big == null) return;
                 cache.put(f.getPath(), big);
-                photo.post(() -> { if (at == cur && !reviewing) photo.setImageBitmap(big); });
+                photo.post(() -> { if (at == cur && !reviewing) { photo.setTag(null); photo.setImageBitmap(big); } });
             });
         }
         for (int by = 1; by <= 2; by++) {

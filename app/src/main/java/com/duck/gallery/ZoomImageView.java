@@ -118,6 +118,12 @@ final class ZoomImageView extends ImageView {
         fit();
     }
 
+    @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
+        super.onLayout(changed, l, t, r, b);
+        // a picture set before the first layout has no size to fit to yet
+        if (getDrawable() != null && getWidth() > 0 && fit == 1f && !zoomed()) fit();
+    }
+
     @Override protected void onSizeChanged(int w, int h, int ow, int oh) {
         super.onSizeChanged(w, h, ow, oh);
         fit();

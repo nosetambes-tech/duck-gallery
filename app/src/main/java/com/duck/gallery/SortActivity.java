@@ -306,7 +306,7 @@ public class SortActivity extends Activity {
         bl.gravity = Gravity.CENTER_HORIZONTAL;
         bl.setMargins(0, dp(6), 0, dp(12));
         page.addView(buttons, bl);
-        refresh();
+        root.post(() -> { if (!isDestroyed() && doneView == null && sorting) refresh(); });
     }
 
     private View destChip(File dir, String arrow, boolean leftSide) {
@@ -403,7 +403,7 @@ public class SortActivity extends Activity {
                 Bitmap big = Util.load(f, 1600);
                 if (big == null) return;
                 cache.put(f.getPath(), big);
-                photo.post(() -> { if (at == cur && doneView == null) photo.setImageBitmap(big); });
+                photo.post(() -> { if (at == cur && doneView == null) { photo.setTag(null); photo.setImageBitmap(big); } });
             });
         }
         for (int by = 1; by <= 2; by++) {

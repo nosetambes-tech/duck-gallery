@@ -927,22 +927,103 @@ public class MainActivity extends Activity {
             return;
         }
         final List<File> all = new ArrayList<>(weak);
-        rows.add(wrap(pill("Limpiar deslizando (" + all.size() + ")", () -> SwipeCleanActivity.startWith(this, listTitle, all))));
-        if (findMode == 3) rows.add(wrap(pill("Ordenar deslizando (" + all.size() + ")", () -> SortActivity.startWith(this, all))));
-        rows.add(wrap(pill("Revisar rápido (" + all.size() + ")", () -> {
-            List<List<File>> g = new ArrayList<>();
-            for (File f : all) g.add(Collections.singletonList(f));
-            ReviewActivity.label = listTitle;
-            ReviewActivity.start(this, findMode, g);
-        })));
-        rows.add(wrap(pill("Enviar las " + all.size() + " fotos a la papelera", () -> Util.confirmTrash(this, all, () -> {
+        rows.add(wrap(resultPanel(all, what, listTitle)));
+        rows.add(label(all.size() + " fotos " + what + " · toca una para revisarla"));
+        addRows(weak, columns(), false);
+    }
+
+    /** Summary card plus big action tiles for the photos a detector found. */
+    private View resultPanel(List<File> all, String what, String listTitle) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(4), dp(4), dp(4), dp(4));
+
+        LinearLayout head = new LinearLayout(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.setPadding(dp(18), dp(16), dp(18), dp(16));
+        head.setBackground(round(Look.card(), 26));
+        if (findMode == 3) {
+            View dot = new View(this);
+            android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
+            g.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+            g.setColor(COLOR_SHOWN[findColor]);
+            g.setStroke(dp(2), 0x66888888);
+            dot.setBackground(g);
+            LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(dp(40), dp(40));
+            dl.rightMargin = dp(14);
+            head.addView(dot, dl);
+        }
+        LinearLayout words = new LinearLayout(this);
+        words.setOrientation(LinearLayout.VERTICAL);
+        long bytes = 0;
+        for (File f : all) bytes += f.length();
+        TextView big = text(all.size() + (all.size() == 1 ? " foto " : " fotos ") + what, 20, Gravity.START);
+        big.setTypeface(Look.bold());
+        words.addView(big);
+        TextView sub = text(android.text.format.Formatter.formatFileSize(this, bytes) + (findDir == null ? " · toda la galería" : " · " + findDir.getName()), 13, Gravity.START);
+        sub.setTextColor(0xFF999999);
+        words.addView(sub);
+        head.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
+        box.addView(head, new LinearLayout.LayoutParams(-1, -2));
+
+        LinearLayout r1 = new LinearLayout(this);
+        r1.addView(actionTile(R.drawable.ic_swipe, 0xFF2BB3A3, "Limpiar", "Deslizar y borrar", () ->
+                SwipeCleanActivity.startWith(this, listTitle, all)), tileLp());
+        if (findMode == 3) r1.addView(actionTile(R.drawable.ic_albums, 0xFF3B82F6, "Ordenar", "A dos álbumes", () ->
+                SortActivity.startWith(this, all)), tileLp());
+        else r1.addView(actionTile(R.drawable.ic_zoom_in, 0xFF3B82F6, "Revisar", "Una por una", () -> reviewWeak(all, listTitle)), tileLp());
+        LinearLayout.LayoutParams l1 = new LinearLayout.LayoutParams(-1, -2);
+        l1.topMargin = dp(8);
+        box.addView(r1, l1);
+
+        LinearLayout r2 = new LinearLayout(this);
+        if (findMode == 3) r2.addView(actionTile(R.drawable.ic_zoom_in, 0xFF8E5BE8, "Revisar", "Una por una", () -> reviewWeak(all, listTitle)), tileLp());
+        r2.addView(actionTile(R.drawable.ic_trash, 0xFFE0434B, "Papelera", "Enviar las " + all.size(), () -> Util.confirmTrash(this, all, () -> {
             Util.delete(this, all);
             weak = null;
             reload();
             findWeak();
-        }))));
-        rows.add(label(all.size() + " fotos " + what + " · toca una para revisarla"));
-        addRows(weak, columns(), false);
+        })), tileLp());
+        LinearLayout.LayoutParams l2 = new LinearLayout.LayoutParams(-1, -2);
+        l2.topMargin = dp(8);
+        box.addView(r2, l2);
+        return box;
+    }
+
+    private LinearLayout.LayoutParams tileLp() {
+        LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(0, -2, 1);
+        l.setMargins(dp(4), 0, dp(4), 0);
+        return l;
+    }
+
+    private View actionTile(int icon, int color, String title, String sub, Runnable run) {
+        LinearLayout t = Ui.press(new LinearLayout(this));
+        t.setOrientation(LinearLayout.VERTICAL);
+        t.setGravity(Gravity.CENTER_HORIZONTAL);
+        t.setPadding(dp(8), dp(16), dp(8), dp(14));
+        t.setBackground(round(Look.card(), 24));
+        ImageView i = new ImageView(this);
+        i.setImageResource(icon);
+        i.setColorFilter(Color.WHITE);
+        i.setPadding(dp(13), dp(13), dp(13), dp(13));
+        i.setBackground(round(color, 28));
+        t.addView(i, dp(52), dp(52));
+        TextView a = text(title, 16, Gravity.CENTER);
+        a.setTypeface(Look.bold());
+        a.setPadding(0, dp(10), 0, 0);
+        t.addView(a);
+        TextView b = text(sub, 12, Gravity.CENTER);
+        b.setTextColor(0xFF999999);
+        t.addView(b);
+        t.setOnClickListener(v -> run.run());
+        return t;
+    }
+
+    private void reviewWeak(List<File> all, String listTitle) {
+        List<List<File>> g = new ArrayList<>();
+        for (File f : all) g.add(Collections.singletonList(f));
+        ReviewActivity.label = listTitle;
+        ReviewActivity.start(this, findMode, g);
     }
 
     private void findDuplicates() {
