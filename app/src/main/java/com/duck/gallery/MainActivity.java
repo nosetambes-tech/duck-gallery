@@ -330,7 +330,11 @@ public class MainActivity extends Activity {
 
     private int layoutMode, albumLayoutMode;
 
+    /** Favorites, read once per screen build so each photo only checks a set. */
+    private Set<String> favSet = new HashSet<>();
+
     private void build() {
+        favSet = Store.favorites();
         layoutMode = pref("layout", 0);
         albumLayoutMode = pref("albumLayout", 0);
         rows.clear();
@@ -523,7 +527,7 @@ public class MainActivity extends Activity {
             c.image.setColorFilter(0xFF999999);
             c.image.setPadding(dp(14), dp(14), dp(14), dp(14));
         }
-        c.title.setText(dir ? name(f) : f.getName());
+        c.title.setText(dir ? name(f) : (screen != FAVORITES && favSet.contains(f.getPath()) ? "♥ " : "") + f.getName());
         c.sub.setText(dir ? (info == null ? "" : info.total + (info.total == 1 ? " elemento" : " elementos"))
                 : Formatter.formatFileSize(this, f.length()) + "  ·  " + LIST_DATE.format(new Date(dateOf(f))));
         c.mark.setVisibility(selecting ? View.VISIBLE : View.GONE);
@@ -1709,9 +1713,40 @@ public class MainActivity extends Activity {
                 build();
             });
         }
+        if (dirs.isEmpty() && screen != TRASH && screen != DUPLICATES) {
+            menu.add("Limpiar desde aquí", R.drawable.ic_swipe, () -> {
+                List<File> from = filesFromSelection();
+                if (from.isEmpty()) return;
+                clearSelection();
+                build();
+                SwipeCleanActivity.startWith(this, "Limpiar desde aquí", from);
+            });
+            menu.add("Ordenar desde aquí", R.drawable.ic_albums, () -> {
+                List<File> from = filesFromSelection();
+                if (from.isEmpty()) return;
+                clearSelection();
+                build();
+                SortActivity.startWith(this, from);
+            });
+        }
         if (dirs.isEmpty() && screen != TRASH) menu.add("Mover a la bóveda", R.drawable.ic_lock, this::toVault);
         if (selected.size() == 1) menu.add("Renombrar", R.drawable.ic_edit, this::rename);
         menu.show();
+    }
+
+    /** The photos shown on screen, from the first selected one downwards. */
+    private List<File> filesFromSelection() {
+        List<File> shown = new ArrayList<>();
+        for (Row r : rows) {
+            if (r.listFile != null) { if (!r.listFile.isDirectory()) shown.add(r.listFile); }
+            else if (r.files != null && !r.cards) for (File x : r.files) if (x.isFile()) shown.add(x);
+        }
+        int at = -1;
+        for (int i = 0; i < shown.size() && at < 0; i++) if (selected.contains(shown.get(i))) at = i;
+        List<File> out = new ArrayList<>();
+        if (at < 0) return out;
+        for (int i = at; i < shown.size(); i++) if (!PhotoLock.is(shown.get(i))) out.add(shown.get(i));
+        return out;
     }
 
     private void toVault() {
@@ -2353,7 +2388,7 @@ public class MainActivity extends Activity {
     private static final class Cell {
         FrameLayout root;
         ImageView image;
-        TextView label, badge, mark;
+        TextView label, badge, mark, heart;
         File file;
         boolean card;
     }
@@ -2388,6 +2423,12 @@ public class MainActivity extends Activity {
             FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END);
             lp.setMargins(0, 0, dp(4), dp(4));
             c.root.addView(c.badge, lp);
+            c.heart = text("♥", 15, Gravity.CENTER);
+            c.heart.setTextColor(0xFFFF4D6D);
+            c.heart.setShadowLayer(6, 0, 1, Color.BLACK);
+            FrameLayout.LayoutParams hp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END);
+            hp.setMargins(0, dp(4), dp(7), 0);
+            c.root.addView(c.heart, hp);
         }
         c.mark = circle(false);
         FrameLayout.LayoutParams corner = new FrameLayout.LayoutParams(dp(26), dp(26), Gravity.TOP | Gravity.START);
@@ -2432,6 +2473,7 @@ public class MainActivity extends Activity {
             boolean video = Util.isVideo(f), gif = Util.isGif(f);
             c.badge.setVisibility(video || gif ? View.VISIBLE : View.GONE);
             c.badge.setText(video ? "▶" : "GIF");
+            c.heart.setVisibility(screen != FAVORITES && favSet.contains(f.getPath()) ? View.VISIBLE : View.GONE);
         }
         boolean pick = selecting && !(c.card && Library.isProtected(f));
         c.mark.setVisibility(pick ? View.VISIBLE : View.GONE);

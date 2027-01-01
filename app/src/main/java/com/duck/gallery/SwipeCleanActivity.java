@@ -136,6 +136,11 @@ public class SwipeCleanActivity extends Activity {
         photo = new ZoomImageView(this, null);
         photo.pager = this::drag;
         photo.tap = () -> { if (!reviewing && !animating && cur < files.size()) openFull(); };
+        photo.doubleTap = () -> {
+            if (reviewing || animating || cur >= files.size()) return;
+            Hearts.toggle(this, card, files.get(cur));
+            paintStrip();
+        };
         photo.setBackground(Ui.round(this, Look.card(), 28));
         photo.setElevation(dp(6));
         photo.setClipToOutline(true);
@@ -281,6 +286,7 @@ public class SwipeCleanActivity extends Activity {
 
     private void paintStrip() {
         strip.removeAllViews();
+        final Set<String> favs = Store.favorites();
         int from = Math.max(0, cur - 2);
         for (int i = from; i < Math.min(files.size(), from + 9); i++) {
             final int idx = i;
@@ -299,6 +305,11 @@ public class SwipeCleanActivity extends Activity {
                 View line = new View(this);
                 line.setBackgroundColor(state[i] == DELETE ? RED : GREEN);
                 cell.addView(line, new FrameLayout.LayoutParams(-1, dp(3), Gravity.BOTTOM));
+            }
+            if (favs.contains(files.get(i).getPath())) {
+                TextView heart = Ui.text(this, "♥", 12, 0xFFFF4D6D, Gravity.CENTER);
+                heart.setShadowLayer(4, 0, 1, Color.BLACK);
+                cell.addView(heart, new FrameLayout.LayoutParams(dp(18), dp(18), Gravity.TOP | Gravity.START));
             }
             if (i == cur) {
                 android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();

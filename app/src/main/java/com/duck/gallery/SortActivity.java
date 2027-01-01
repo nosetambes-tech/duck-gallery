@@ -28,6 +28,15 @@ public class SortActivity extends Activity {
     private static final int PENDING = 0, LEFT = 1, RIGHT = 2, STAY = 3;
     private static final int BLUE = 0xFF3B82F6, GREEN = 0xFF2FB36B, GOLD = 0xFFF2B01E, GRAYC = 0xFF7A8088, TEAL = 0xFF2BB3A3;
 
+    /** Photos chosen from the gallery ("Ordenar desde aquí"): they can come from several folders. */
+    static List<File> custom;
+
+    static void startWith(Activity a, List<File> list) {
+        custom = new ArrayList<>(list);
+        a.startActivity(new Intent(a, SortActivity.class).putExtra("list", true));
+    }
+
+    private boolean fromList;
     private File src, left, right;
     private List<File> files = new ArrayList<>();
     private int[] state;
@@ -56,6 +65,7 @@ public class SortActivity extends Activity {
         setContentView(root);
         String s = getIntent().getStringExtra("src");
         if (s != null) src = new File(s);
+        fromList = getIntent().getBooleanExtra("list", false) && custom != null;
         setup();
     }
 
@@ -133,10 +143,15 @@ public class SortActivity extends Activity {
         LinearLayout body = new LinearLayout(this);
         body.setOrientation(LinearLayout.VERTICAL);
         body.setPadding(dp(16), dp(10), dp(16), dp(10));
-        TextView t = Ui.text(this, "Elige de qué álbum salen las fotos y a qué dos álbumes las vas a mandar. Desliza a la izquierda o a la derecha; con doble toque la foto se queda donde está.", 14, grey(), Gravity.START);
+        TextView t = Ui.text(this, "Elige de qué álbum salen las fotos y a qué dos álbumes las vas a mandar. Desliza a la izquierda o a la derecha para mover; desliza hacia abajo para dejarla donde está; doble toque la guarda en favoritos ♥.", 14, grey(), Gravity.START);
         t.setPadding(0, 0, 0, dp(14));
         body.addView(t);
-        body.addView(slot("Origen · de aquí salen las fotos", src, f -> src = f));
+        if (fromList) {
+            TextView o = Ui.text(this, "Origen: las " + custom.size() + " fotos desde la que elegiste, hacia abajo", 15, Look.text(), Gravity.START);
+            o.setTypeface(Look.bold());
+            o.setPadding(0, 0, 0, dp(12));
+            body.addView(o);
+        } else body.addView(slot("Origen · de aquí salen las fotos", src, f -> src = f));
         body.addView(slot("← Izquierda", left, f -> left = f));
         body.addView(slot("Derecha →", right, f -> right = f));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
@@ -187,11 +202,12 @@ public class SortActivity extends Activity {
     }
 
     private void begin() {
-        if (src == null || left == null || right == null) { Util.toast(this, "Elige los tres álbumes"); return; }
+        if ((!fromList && src == null) || left == null || right == null) { Util.toast(this, fromList ? "Elige los dos álbumes" : "Elige los tres álbumes"); return; }
         if (left.equals(right)) { Util.toast(this, "Izquierda y derecha deben ser distintos"); return; }
-        if (src.equals(left) || src.equals(right)) { Util.toast(this, "El origen debe ser distinto de los destinos"); return; }
+        if (!fromList && (src.equals(left) || src.equals(right))) { Util.toast(this, "El origen debe ser distinto de los destinos"); return; }
         files = new ArrayList<>();
-        for (File f : Util.media(src)) if (!PhotoLock.is(f)) files.add(f);
+        if (fromList) { for (File f : custom) if (f.isFile() && !PhotoLock.is(f)) files.add(f); }
+        else for (File f : Util.media(src)) if (!PhotoLock.is(f)) files.add(f);
         if (files.isEmpty()) { Util.toast(this, "El álbum de origen no tiene fotos ni videos"); return; }
         state = new int[files.size()];
         history.clear();
@@ -209,7 +225,7 @@ public class SortActivity extends Activity {
         page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
         root.addView(page, -1, -1);
-        page.addView(topBar(src.getName(), this::back, "Terminar", this::finishNow), -1, dp(52));
+        page.addView(topBar(fromList ? "Desde aquí" : src.getName(), this::back, "Terminar", this::finishNow), -1, dp(52));
 
         progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         progress.setMax(Math.max(1, files.size()));
@@ -247,7 +263,11 @@ public class SortActivity extends Activity {
         card.addView(tintBg, tl);
         photo = new ZoomImageView(this, null);
         photo.pager = this::drag;
-        photo.doubleTap = () -> { if (!animating && cur < files.size()) decide(STAY, 0); };
+        photo.doubleTap = () -> {
+            if (animating || cur >= files.size() || doneView != null) return;
+            Hearts.toggle(this, card, files.get(cur));
+            paintStrip();
+        };
         photo.tap = () -> { if (!animating && cur < files.size()) openFull(); };
         photo.setBackground(Ui.round(this, Look.card(), 28));
         photo.setElevation(dp(6));
@@ -268,7 +288,7 @@ public class SortActivity extends Activity {
         dest.setGravity(Gravity.CENTER_VERTICAL);
         dest.setPadding(dp(14), dp(6), dp(14), 0);
         dest.addView(destChip(left, "←", true), new LinearLayout.LayoutParams(0, -2, 1));
-        TextView mid = Ui.text(this, "doble toque: se queda", 11, grey(), Gravity.CENTER);
+        TextView mid = Ui.text(this, "abajo: se queda · doble toque: ♥", 11, grey(), Gravity.CENTER);
         mid.setPadding(dp(6), 0, dp(6), 0);
         dest.addView(mid, new LinearLayout.LayoutParams(0, -2, 0.8f));
         dest.addView(destChip(right, "→", false), new LinearLayout.LayoutParams(0, -2, 1));
@@ -279,7 +299,7 @@ public class SortActivity extends Activity {
         buttons.setPadding(dp(6), dp(5), dp(6), dp(5));
         buttons.setBackground(Ui.round(this, Look.bar(), 30));
         buttons.addView(pillText("←", BLUE, () -> decide(LEFT, -1)), pillLp());
-        buttons.addView(pillText("Quedarse", GRAYC, () -> decide(STAY, 0)), pillLp());
+        buttons.addView(pillText("Quedarse", GRAYC, () -> decide(STAY, 2)), pillLp());
         buttons.addView(pillIcon(R.drawable.ic_restore, GOLD, this::undo), pillLp());
         buttons.addView(pillText("→", GREEN, () -> decide(RIGHT, 1)), pillLp());
         LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(-2, -2);
@@ -399,6 +419,7 @@ public class SortActivity extends Activity {
 
     private void paintStrip() {
         strip.removeAllViews();
+        final Set<String> favs = Store.favorites();
         int from = Math.max(0, cur - 2);
         for (int i = from; i < Math.min(files.size(), from + 9); i++) {
             final int idx = i;
@@ -419,6 +440,11 @@ public class SortActivity extends Activity {
                 line.setBackgroundColor(col);
                 cell.addView(line, new FrameLayout.LayoutParams(-1, dp(3), Gravity.BOTTOM));
             }
+            if (favs.contains(files.get(i).getPath())) {
+                TextView heart = Ui.text(this, "♥", 12, 0xFFFF4D6D, Gravity.CENTER);
+                heart.setShadowLayer(4, 0, 1, Color.BLACK);
+                cell.addView(heart, new FrameLayout.LayoutParams(dp(18), dp(18), Gravity.TOP | Gravity.START));
+            }
             if (i == cur) {
                 android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
                 g.setStroke(dp(3), GOLD);
@@ -434,16 +460,18 @@ public class SortActivity extends Activity {
 
     // ---- Swipe (same feel as cleaning; sensitivity comes from Ajustes) ----
 
-    private float downX;
+    private float downX, downY;
     private VelocityTracker tracker;
-    private boolean moved;
+    private boolean moved, vertical;
 
     private boolean drag(View v, MotionEvent e) {
         if (animating || doneView != null || cur >= files.size()) return true;
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 downX = e.getRawX();
+                downY = e.getRawY();
                 moved = false;
+                vertical = false;
                 if (tracker != null) tracker.recycle();
                 tracker = VelocityTracker.obtain();
                 tracker.addMovement(e);
@@ -451,9 +479,23 @@ public class SortActivity extends Activity {
             case MotionEvent.ACTION_MOVE: {
                 if (tracker == null) return true;
                 tracker.addMovement(e);
-                float dx = e.getRawX() - downX;
-                if (Math.abs(dx) > dp(3)) moved = true;
+                float dx = e.getRawX() - downX, dy = e.getRawY() - downY;
+                if (!moved && (Math.abs(dx) > dp(6) || Math.abs(dy) > dp(6))) {
+                    moved = true;
+                    vertical = Math.abs(dy) > Math.abs(dx);
+                }
                 if (!moved) return true;
+                if (vertical) {
+                    float d = Math.max(0, dy) * 1.3f * Look.sens;
+                    photo.setTranslationY(d);
+                    float k = Math.min(1f, d / (card.getHeight() * 0.2f));
+                    photo.setScaleX(1f - 0.08f * k);
+                    photo.setScaleY(1f - 0.08f * k);
+                    tintBg.setBackground(Ui.round(this, GRAYC, 28));
+                    tintBg.setAlpha(k * 0.9f);
+                    stampStay.setAlpha(k);
+                    return true;
+                }
                 dx *= 1.3f * Look.sens;
                 photo.setTranslationX(dx);
                 photo.setRotation(dx / Math.max(1, card.getWidth()) * 16f);
@@ -467,15 +509,23 @@ public class SortActivity extends Activity {
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_CANCEL: {
                 if (tracker == null) return true;
-                float dx = e.getRawX() - downX;
+                float dx = e.getRawX() - downX, dy = e.getRawY() - downY;
                 tracker.computeCurrentVelocity(1000);
-                float vx = tracker.getXVelocity();
+                float vx = tracker.getXVelocity(), vy = tracker.getYVelocity();
                 tracker.recycle();
                 tracker = null;
                 if (!moved) return true;
+                boolean up = e.getActionMasked() == MotionEvent.ACTION_UP;
+                if (vertical) {
+                    dy *= 1.3f * Look.sens;
+                    boolean far = dy > card.getHeight() * 0.14f || (vy > 500 / Look.sens && dy > dp(14) / Look.sens);
+                    if (far && up) decide(STAY, 2);
+                    else snapBack();
+                    return true;
+                }
                 dx *= 1.3f * Look.sens;
                 boolean far = Math.abs(dx) > card.getWidth() * 0.14f || (Math.abs(vx) > 500 / Look.sens && Math.abs(dx) > dp(14) / Look.sens);
-                if (far && e.getActionMasked() == MotionEvent.ACTION_UP) decide(dx < 0 ? LEFT : RIGHT, dx < 0 ? -1 : 1);
+                if (far && up) decide(dx < 0 ? LEFT : RIGHT, dx < 0 ? -1 : 1);
                 else snapBack();
                 return true;
             }
@@ -484,7 +534,8 @@ public class SortActivity extends Activity {
     }
 
     private void snapBack() {
-        photo.animate().translationX(0).rotation(0).setDuration(160).start();
+        photo.animate().translationX(0).translationY(0).rotation(0).scaleX(1f).scaleY(1f).setDuration(160).start();
+        stampStay.animate().alpha(0).setDuration(120).start();
         tintBg.animate().alpha(0).setDuration(140).start();
         stampLeft.animate().alpha(0).setDuration(120).start();
         stampRight.animate().alpha(0).setDuration(120).start();
@@ -501,6 +552,7 @@ public class SortActivity extends Activity {
         tintBg.setAlpha(0.9f);
         android.view.ViewPropertyAnimator an = photo.animate();
         if (side == 0) an.scaleX(0.9f).scaleY(0.9f).alpha(0f);
+        else if (side == 2) an.translationY(card.getHeight() * 1.1f).alpha(0f);
         else an.translationX(side * card.getWidth() * 1.2f).rotation(side * 18f);
         an.setDuration(side == 0 ? 220 : 190).setListener(new AnimatorListenerAdapter() {
             @Override public void onAnimationEnd(Animator a) {
@@ -509,6 +561,7 @@ public class SortActivity extends Activity {
                 history.push(cur);
                 cur++;
                 photo.setTranslationX(0);
+                photo.setTranslationY(0);
                 photo.setRotation(0);
                 photo.setScaleX(1f);
                 photo.setScaleY(1f);
@@ -562,7 +615,7 @@ public class SortActivity extends Activity {
         t.setTypeface(Look.bold());
         t.setPadding(0, dp(18), 0, dp(6));
         v.addView(t);
-        TextView s = Ui.text(this, count(LEFT) + " irán a " + left.getName() + "\n" + count(RIGHT) + " irán a " + right.getName() + "\n" + count(STAY) + " se quedan en " + src.getName(), 15, grey(), Gravity.CENTER);
+        TextView s = Ui.text(this, count(LEFT) + " irán a " + left.getName() + "\n" + count(RIGHT) + " irán a " + right.getName() + "\n" + count(STAY) + " se quedan donde están", 15, grey(), Gravity.CENTER);
         v.addView(s);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
         lp.topMargin = dp(26);
