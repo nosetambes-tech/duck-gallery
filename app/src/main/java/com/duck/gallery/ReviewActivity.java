@@ -24,6 +24,8 @@ import java.util.*;
 public class ReviewActivity extends Activity {
     private static List<List<File>> groups = new ArrayList<>();
     private static int mode;
+    /** Title for modes other than blurry/dark (for example a color search). */
+    static String label;
 
     static void start(Activity a, int mode, List<List<File>> g) {
         ReviewActivity.groups = g;
@@ -90,7 +92,7 @@ public class ReviewActivity extends Activity {
 
     private void buildSingles() {
         root.removeAllViews();
-        root.addView(header(mode == 1 ? "Fotos borrosas" : "Fotos oscuras"));
+        root.addView(header(mode == 1 ? "Fotos borrosas" : mode == 2 || label == null ? "Fotos oscuras" : label));
         FrameLayout stage = new FrameLayout(this);
         stage.setPadding(dp(14), dp(6), dp(14), dp(6));
         card = new FrameLayout(this);
@@ -282,7 +284,7 @@ public class ReviewActivity extends Activity {
 
     private void done() {
         root.removeAllViews();
-        root.addView(header(mode == 1 ? "Fotos borrosas" : mode == 2 ? "Fotos oscuras" : "Duplicadas"));
+        root.addView(header(mode == 1 ? "Fotos borrosas" : mode == 2 ? "Fotos oscuras" : mode == 3 && label != null ? label : "Duplicadas"));
         counter.setText("");
         LinearLayout c = new LinearLayout(this);
         c.setOrientation(LinearLayout.VERTICAL);

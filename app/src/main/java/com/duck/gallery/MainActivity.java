@@ -749,14 +749,90 @@ public class MainActivity extends Activity {
                 .add("Fotos duplicadas", R.drawable.ic_copy, () -> { findMode = 0; findDuplicates(); })
                 .add("Fotos borrosas", R.drawable.ic_zoom_in, () -> chooseScope(1))
                 .add("Fotos oscuras", R.drawable.ic_night, () -> chooseScope(2))
+                .add("Fotos de un color", R.drawable.ic_palette, this::chooseColor)
                 .show();
+    }
+
+    private static final String[] COLOR_NAMES = {"rojo", "naranja", "amarillo", "verde", "celeste", "azul", "morado", "rosa", "marrón", "blanco", "gris", "negro"};
+    private static final int[] COLOR_SHOWN = {0xFFE53935, 0xFFFB8C00, 0xFFFDD835, 0xFF43A047, 0xFF29B6F6, 0xFF1E4FD8, 0xFF8E24AA, 0xFFEC407A, 0xFF6D4C41, 0xFFF5F5F5, 0xFF9E9E9E, 0xFF111111};
+    private int findColor;
+    private java.util.Map<File, Float> colorShare = new java.util.HashMap<>();
+
+    /** Asks which color to look for: a grid of color dots. */
+    private void chooseColor() {
+        LinearLayout grid = new LinearLayout(this);
+        grid.setOrientation(LinearLayout.VERTICAL);
+        grid.setPadding(dp(10), dp(6), dp(10), dp(6));
+        final Dialog[] dlg = new Dialog[1];
+        LinearLayout line = null;
+        for (int i = 0; i < COLOR_NAMES.length; i++) {
+            if (i % 4 == 0) {
+                line = new LinearLayout(this);
+                grid.addView(line, new LinearLayout.LayoutParams(-1, -2));
+            }
+            final int idx = i;
+            LinearLayout item = new LinearLayout(this);
+            item.setOrientation(LinearLayout.VERTICAL);
+            item.setGravity(Gravity.CENTER_HORIZONTAL);
+            item.setPadding(0, dp(8), 0, dp(8));
+            View dot = new View(this);
+            android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
+            g.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+            g.setColor(COLOR_SHOWN[i]);
+            g.setStroke(dp(2), 0x66888888);
+            dot.setBackground(g);
+            item.addView(dot, dp(48), dp(48));
+            TextView t = text(COLOR_NAMES[i], 12, Gravity.CENTER);
+            t.setPadding(0, dp(4), 0, 0);
+            item.addView(t);
+            item.setOnClickListener(v -> {
+                if (dlg[0] != null) dlg[0].dismiss();
+                findColor = idx;
+                chooseScope(3);
+            });
+            line.addView(item, new LinearLayout.LayoutParams(0, -2, 1));
+        }
+        dlg[0] = new Dlg(this).setTitle("¿Qué color buscas?").setView(grid).setNegativeButton("Cancelar", null).show();
+    }
+
+    /** Share of the picture (0..1) that falls in the wanted color family. */
+    private static float colorShare(Bitmap b, int want) {
+        int w = b.getWidth(), h = b.getHeight();
+        int[] px = new int[w * h];
+        b.getPixels(px, 0, w, 0, 0, w, h);
+        float[] hsv = new float[3];
+        int hit = 0, n = 0;
+        for (int y = 0; y < h; y += 2) {
+            for (int x = 0; x < w; x += 2) {
+                android.graphics.Color.colorToHSV(px[y * w + x], hsv);
+                n++;
+                if (family(hsv) == want) hit++;
+            }
+        }
+        return n == 0 ? 0f : hit / (float) n;
+    }
+
+    /** Puts a pixel in one of the twelve families of COLOR_NAMES. */
+    private static int family(float[] hsv) {
+        float hue = hsv[0], sat = hsv[1], val = hsv[2];
+        if (val < 0.18f) return 11;                    // negro
+        if (sat < 0.12f) return val > 0.85f ? 9 : 10;  // blanco / gris
+        if (sat < 0.2f) return val > 0.9f ? 9 : 10;
+        if (hue < 15 || hue >= 345) return 0;          // rojo
+        if (hue < 40) return val < 0.6f ? 8 : 1;       // marrón / naranja
+        if (hue < 70) return val < 0.4f && sat > 0.4f ? 8 : 2; // amarillo
+        if (hue < 165) return 3;                       // verde
+        if (hue < 205) return 4;                       // celeste
+        if (hue < 255) return 5;                       // azul
+        if (hue < 295) return 6;                       // morado
+        return 7;                                      // rosa
     }
 
     private File findDir; // album being analyzed; null = the whole gallery
 
     /** Blurry and dark photos are analyzed one album at a time, which is much faster than the whole gallery. */
     private void chooseScope(int mode) {
-        new Ui.Menu(this).title(mode == 1 ? "Fotos borrosas" : "Fotos oscuras")
+        new Ui.Menu(this).title(mode == 1 ? "Fotos borrosas" : mode == 2 ? "Fotos oscuras" : "Color " + COLOR_NAMES[findColor])
                 .add("Elegir un álbum (rápido)", R.drawable.ic_albums, () -> MovePicker.pick(this, "Analizar álbum", d -> {
                     findMode = mode;
                     findDir = d;
@@ -770,22 +846,30 @@ public class MainActivity extends Activity {
         weak = null;
         open(DUPLICATES);
         final int mode = findMode;
+        final int wantColor = findColor;
         final File only = findDir;
         List<File> files = new ArrayList<>();
         for (File f : library.media) if (only == null || only.equals(f.getParentFile())) files.add(f);
         scanner.execute(() -> {
             List<File> bad = new ArrayList<>();
+            final java.util.Map<File, Float> share = new java.util.HashMap<>();
+            final float need = wantColor >= 9 ? 0.4f : 0.3f; // white, gray and black must cover more of the picture
             for (File f : files) {
                 if (Util.isVideo(f) || Util.isGif(f) || PhotoLock.is(f) || !f.isFile()) continue;
-                Bitmap b = Util.load(f, 256);
+                Bitmap b = Util.load(f, mode == 3 ? 128 : 256);
                 if (b == null) continue;
                 try {
-                    if (mode == 1 ? isBlurry(b) : isDark(b)) bad.add(f);
+                    if (mode == 3) {
+                        float sh = colorShare(b, wantColor);
+                        if (sh >= need) { bad.add(f); share.put(f, sh); }
+                    } else if (mode == 1 ? isBlurry(b) : isDark(b)) bad.add(f);
                 } finally { b.recycle(); }
             }
+            if (mode == 3) Collections.sort(bad, (x, y) -> Float.compare(share.get(y), share.get(x)));
             runOnUiThread(() -> {
                 if (isDestroyed()) return;
                 if (findMode != mode) return;
+                colorShare = share;
                 weak = bad;
                 if (screen == DUPLICATES && dir == null) build();
             });
@@ -831,7 +915,8 @@ public class MainActivity extends Activity {
     }
 
     private void buildWeak() {
-        String what = findMode == 1 ? "borrosas" : "oscuras";
+        String what = findMode == 1 ? "borrosas" : findMode == 2 ? "oscuras" : "de color " + COLOR_NAMES[findColor];
+        String listTitle = findMode == 1 ? "Fotos borrosas" : findMode == 2 ? "Fotos oscuras" : "Color " + COLOR_NAMES[findColor];
         if (weak == null) {
             rows.add(label("Analizando fotos…"));
             return;
@@ -842,10 +927,12 @@ public class MainActivity extends Activity {
             return;
         }
         final List<File> all = new ArrayList<>(weak);
-        rows.add(wrap(pill("Limpiar deslizando (" + all.size() + ")", () -> SwipeCleanActivity.startWith(this, findMode == 1 ? "Fotos borrosas" : "Fotos oscuras", all))));
+        rows.add(wrap(pill("Limpiar deslizando (" + all.size() + ")", () -> SwipeCleanActivity.startWith(this, listTitle, all))));
+        if (findMode == 3) rows.add(wrap(pill("Ordenar deslizando (" + all.size() + ")", () -> SortActivity.startWith(this, all))));
         rows.add(wrap(pill("Revisar rápido (" + all.size() + ")", () -> {
             List<List<File>> g = new ArrayList<>();
             for (File f : all) g.add(Collections.singletonList(f));
+            ReviewActivity.label = listTitle;
             ReviewActivity.start(this, findMode, g);
         })));
         rows.add(wrap(pill("Enviar las " + all.size() + " fotos a la papelera", () -> Util.confirmTrash(this, all, () -> {
@@ -1624,7 +1711,7 @@ public class MainActivity extends Activity {
     private String title() {
         if (dir != null) return name(dir);
         String[] screens = {"", "Videos", "Favoritos", "Recientes", "Papelera", "Ajustes", "Duplicados"};
-        if (screen == DUPLICATES) return findMode == 0 ? "Duplicados" : (findMode == 1 ? "Fotos borrosas" : "Fotos oscuras") + (findDir == null ? "" : " · " + findDir.getName());
+        if (screen == DUPLICATES) return findMode == 0 ? "Duplicados" : (findMode == 1 ? "Fotos borrosas" : findMode == 2 ? "Fotos oscuras" : "Color " + COLOR_NAMES[findColor]) + (findDir == null ? "" : " · " + findDir.getName());
         if (screen != NONE) return screens[screen];
         return tab == PHOTOS ? "Fotos" : "Álbumes";
     }
