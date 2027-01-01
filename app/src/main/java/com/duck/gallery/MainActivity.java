@@ -813,7 +813,7 @@ public class MainActivity extends Activity {
     }
 
     /** Puts a pixel in one of the twelve families of COLOR_NAMES. */
-    private static int family(float[] hsv) {
+    static int family(float[] hsv) {
         float hue = hsv[0], sat = hsv[1], val = hsv[2];
         if (val < 0.18f) return 11;                    // negro
         if (sat < 0.12f) return val > 0.85f ? 9 : 10;  // blanco / gris
@@ -850,31 +850,43 @@ public class MainActivity extends Activity {
         final File only = findDir;
         List<File> files = new ArrayList<>();
         for (File f : library.media) if (only == null || only.equals(f.getParentFile())) files.add(f);
-        scanner.execute(() -> {
+        final int token = ++weakToken;
+        weakProgress = "";
+        final List<File> work = new ArrayList<>();
+        for (File f : files) if (!(Util.isVideo(f) || Util.isGif(f) || PhotoLock.is(f) || !f.isFile())) work.add(f);
+        Thread t = new Thread(() -> {
+            Analyzer.run(this, work, (d, total) -> runOnUiThread(() -> {
+                if (token != weakToken || isDestroyed()) return;
+                weakProgress = total == 0 ? "" : d + " de " + total;
+                if (weak == null && screen == DUPLICATES && dir == null) build();
+            }), () -> token != weakToken || isDestroyed());
+            if (token != weakToken || isDestroyed()) return;
             List<File> bad = new ArrayList<>();
             final java.util.Map<File, Float> share = new java.util.HashMap<>();
             final float need = wantColor >= 9 ? 0.4f : 0.3f; // white, gray and black must cover more of the picture
-            for (File f : files) {
-                if (Util.isVideo(f) || Util.isGif(f) || PhotoLock.is(f) || !f.isFile()) continue;
-                Bitmap b = Util.load(f, mode == 3 ? 128 : 256);
-                if (b == null) continue;
-                try {
-                    if (mode == 3) {
-                        float sh = colorShare(b, wantColor);
-                        if (sh >= need) { bad.add(f); share.put(f, sh); }
-                    } else if (mode == 1 ? isBlurry(b) : isDark(b)) bad.add(f);
-                } finally { b.recycle(); }
+            for (File f : work) {
+                float[] m = Analyzer.known(f);
+                if (m == null) continue;
+                if (mode == 3) {
+                    float sh = m[Analyzer.COLORS + wantColor];
+                    if (sh >= need) { bad.add(f); share.put(f, sh); }
+                } else if (mode == 1 ? m[Analyzer.BLUR] < 45 : m[Analyzer.BRIGHT] < 45) bad.add(f);
             }
             if (mode == 3) Collections.sort(bad, (x, y) -> Float.compare(share.get(y), share.get(x)));
             runOnUiThread(() -> {
-                if (isDestroyed()) return;
+                if (isDestroyed() || token != weakToken) return;
                 if (findMode != mode) return;
                 colorShare = share;
                 weak = bad;
                 if (screen == DUPLICATES && dir == null) build();
             });
-        });
+        }, "analyzer");
+        t.setPriority(Thread.NORM_PRIORITY - 1);
+        t.start();
     }
+
+    private int weakToken;
+    private String weakProgress = "";
 
     private static int[] gray(Bitmap b) {
         int w = b.getWidth(), h = b.getHeight();
@@ -918,7 +930,8 @@ public class MainActivity extends Activity {
         String what = findMode == 1 ? "borrosas" : findMode == 2 ? "oscuras" : "de color " + COLOR_NAMES[findColor];
         String listTitle = findMode == 1 ? "Fotos borrosas" : findMode == 2 ? "Fotos oscuras" : "Color " + COLOR_NAMES[findColor];
         if (weak == null) {
-            rows.add(label("Analizando fotos…"));
+            rows.add(label("Analizando fotos…" + (weakProgress.isEmpty() ? "" : " " + weakProgress)
+                    + (weakProgress.isEmpty() ? "" : "\nSolo la primera vez tarda: luego es casi instantáneo")));
             return;
         }
         weak.removeIf(f -> !f.exists());
