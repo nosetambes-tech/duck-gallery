@@ -937,6 +937,11 @@ public class MainActivity extends Activity {
                 if (Util.media(dir).isEmpty()) Util.toast(this, "Este álbum no tiene fotos ni videos");
                 else startActivity(new Intent(this, SwipeCleanActivity.class).putExtra("dir", dir.getPath()));
             });
+            names.add("Ordenar en dos álbumes");
+            runs.add(() -> {
+                if (Util.media(dir).isEmpty()) Util.toast(this, "Este álbum no tiene fotos ni videos");
+                else startActivity(new Intent(this, SortActivity.class).putExtra("src", dir.getPath()));
+            });
             names.add("Nuevo subálbum");
             runs.add(this::newAlbum);
         }
@@ -1047,6 +1052,7 @@ public class MainActivity extends Activity {
             case "Cambiar diseño": return R.drawable.ic_albums;
             case "Presentación": return R.drawable.ic_play;
             case "Limpiar álbum": return R.drawable.ic_swipe;
+            case "Ordenar en dos álbumes": return R.drawable.ic_albums;
             case "Estadísticas": return R.drawable.ic_usage;
             case "Fijar como inicio": return R.drawable.ic_pages;
             case "Crear álbum": return R.drawable.ic_add;
@@ -1073,7 +1079,7 @@ public class MainActivity extends Activity {
         });
     }
 
-    private static final int MUSIC = 96, DOCS = 95, READING = 93, BLUETOOTH = 92;
+    private static final int MUSIC = 96, DOCS = 95, READING = 93, BLUETOOTH = 92, SORT = 91;
 
     private GridLayout menuPinned; // holds the Settings entry, which stays still
 
@@ -1091,6 +1097,7 @@ public class MainActivity extends Activity {
                 {"Lectura", R.drawable.ic_book, READING},
                 {"Archivador", R.drawable.ic_archive, ARCHIVE},
                 {"Bluetooth", R.drawable.ic_bluetooth, BLUETOOTH},
+                {"Ordenar", R.drawable.ic_swipe, SORT},
                 {"Ajustes", R.drawable.ic_settings, SETTINGS}}));
         final List<Integer> order = new ArrayList<>();
         for (String p : getPreferences(MODE_PRIVATE).getString("menuOrder", "").split(",")) {
@@ -1122,6 +1129,7 @@ public class MainActivity extends Activity {
                 else if (id == MUSIC) startActivity(new Intent(this, MusicActivity.class));
                 else if (id == DOCS) startActivity(new Intent(this, DocsActivity.class));
                 else if (id == READING) startActivity(new Intent(this, BibleActivity.class));
+                else if (id == SORT) startActivity(new Intent(this, SortActivity.class));
                 else if (id == BLUETOOTH) startActivity(new Intent(this, BluetoothActivity.class));
                 else if (id == ARCHIVE) startActivity(new Intent(this, ArchiveActivity.class));
                 else open(id);
