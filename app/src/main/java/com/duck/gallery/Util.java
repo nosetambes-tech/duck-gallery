@@ -137,7 +137,21 @@ final class Util {
         return false;
     }
 
+    /** System folders (DCIM, Pictures…) cannot be moved themselves, so their photos and sub-albums are moved instead. */
+    static int moveContents(Context c, File src, File destDir) {
+        File[] all = src.listFiles();
+        if (all == null) return 0;
+        if (!destDir.isDirectory() && !destDir.mkdirs()) return all.length;
+        int failed = 0;
+        for (File child : all) {
+            if (child.equals(destDir)) continue;
+            if ((child.isDirectory() || isMedia(child)) && !move(c, child, destDir)) failed++;
+        }
+        return failed;
+    }
+
     static boolean move(Context c, File src, File destDir) {
+        if (src.isDirectory() && Library.isProtected(src)) return src.equals(destDir) || moveContents(c, src, destDir) == 0;
         if (destDir.equals(src.getParentFile())) return true;
         if (src.isDirectory() && (destDir.getAbsolutePath() + "/").startsWith(src.getAbsolutePath() + "/")) return false;
         List<File> old = new ArrayList<>();
@@ -156,7 +170,7 @@ final class Util {
         List<File> files = new ArrayList<>(), dirs = new ArrayList<>();
         for (File f : items) gather(f, files, dirs);
         int failed = Store.trash(c, files);
-        for (File d : dirs) d.delete(); // only succeeds when empty
+        for (File d : dirs) if (!Library.isProtected(d)) d.delete(); // only succeeds when empty; system folders stay
         return failed;
     }
 

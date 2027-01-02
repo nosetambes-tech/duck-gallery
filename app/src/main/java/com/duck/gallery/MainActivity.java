@@ -402,7 +402,7 @@ public class MainActivity extends Activity {
         for (Row r : rows) {
             if (r.files == null) continue;
             if (!r.cards) files.addAll(r.files);
-            else for (File f : r.files) if (!Library.isProtected(f)) albums.add(f);
+            else albums.addAll(r.files);
         }
         return files.isEmpty() ? albums : files;
     }
@@ -1938,13 +1938,19 @@ public class MainActivity extends Activity {
             for (File f : selected) if (PhotoLock.is(f)) { Util.toast(this, "Las fotos con clave no se pueden enviar. Quítales la clave primero."); return; }
             BtHub.sendFiles(this, new ArrayList<>(selected));
         });
-        action("Mover", R.drawable.ic_move, () -> MovePicker.show(this, selected, dest -> {
-            int failed = 0;
-            for (File f : selected) if (!Util.move(this, f, dest)) failed++;
-            if (failed > 0) Util.toast(this, "No se pudieron mover: " + failed);
-            clearSelection();
-            reload();
-        }));
+        action("Mover", R.drawable.ic_move, () -> {
+            Runnable go = () -> MovePicker.show(this, selected, dest -> {
+                int failed = 0;
+                for (File f : new ArrayList<>(selected)) if (!Util.move(this, f, dest)) failed++;
+                if (failed > 0) Util.toast(this, "No se pudieron mover: " + failed);
+                clearSelection();
+                reload();
+            });
+            boolean system = false;
+            for (File f : selected) if (f.isDirectory() && Library.isProtected(f)) system = true;
+            if (system) Util.confirm(this, "Hay carpetas del sistema (como Pictures o DCIM). Android no deja mover la carpeta en sí, así que se moverá todo su contenido y la carpeta quedará vacía. ¿Continuar?", go);
+            else go.run();
+        });
         action("Borrar", R.drawable.ic_trash, () ->
                 Util.confirmTrash(this, new ArrayList<>(selected), () -> {
                     int failed = Util.delete(this, selected);
@@ -2101,6 +2107,7 @@ public class MainActivity extends Activity {
 
     private void rename() {
         File f = selected.iterator().next();
+        if (f.isDirectory() && Library.isProtected(f)) { renameSystem(f); return; }
         String full = f.getName();
         int dot = f.isFile() ? full.lastIndexOf('.') : -1;
         String ext = dot > 0 ? full.substring(dot) : "";
@@ -2114,6 +2121,24 @@ public class MainActivity extends Activity {
             }
             clearSelection();
             reload();
+        });
+    }
+
+    /** A system folder can't be renamed: a new album with the new name takes all its contents instead. */
+    private void renameSystem(File f) {
+        Util.ask(this, "Nuevo nombre para «" + f.getName() + "»", "Android no deja renombrar esta carpeta del sistema: se creará un álbum con el nombre nuevo y se pasará ahí todo su contenido.", "Nombre del álbum", "Renombrar", "", s -> {
+            File n = new File(f.getParentFile(), s);
+            if (n.exists()) { Util.toast(this, "Ya existe un álbum con ese nombre"); return; }
+            Toast.makeText(this, "Moviendo…", Toast.LENGTH_SHORT).show();
+            final android.content.Context app = getApplicationContext();
+            scanner.execute(() -> {
+                int failed = Util.moveContents(app, f, n);
+                runOnUiThread(() -> {
+                    if (failed > 0) Util.toast(this, "No se pudieron mover: " + failed);
+                    clearSelection();
+                    reload();
+                });
+            });
         });
     }
 
@@ -2138,10 +2163,6 @@ public class MainActivity extends Activity {
     }
 
     private void toggle(File f) {
-        if (f.isDirectory() && Library.isProtected(f)) {
-            Util.toast(this, "Esta carpeta del sistema no se puede mover ni borrar");
-            return;
-        }
         selecting = true;
         if (!selected.remove(f)) selected.add(f);
         refresh();
@@ -2745,7 +2766,7 @@ public class MainActivity extends Activity {
             c.badge.setText(video ? "▶" : "GIF");
             c.heart.setVisibility(screen != FAVORITES && favSet.contains(f.getPath()) ? View.VISIBLE : View.GONE);
         }
-        boolean pick = selecting && !(c.card && Library.isProtected(f));
+        boolean pick = selecting;
         c.mark.setVisibility(pick ? View.VISIBLE : View.GONE);
         if (pick) styleCircle(c.mark, selected.contains(f), Color.WHITE, Color.BLACK);
     }
