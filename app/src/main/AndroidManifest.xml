@@ -52,6 +52,7 @@
         <activity android:name=".EditorActivity"
             android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout"/>
         <activity android:name=".MetaLabActivity"/>
+        <activity android:name=".InfoActivity" android:exported="false"/>
         <activity android:name=".MigrateActivity" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden"/>
         <activity android:name=".BluetoothActivity" android:launchMode="singleTop"
             android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout"/>

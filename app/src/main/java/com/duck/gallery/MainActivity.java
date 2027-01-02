@@ -1969,6 +1969,10 @@ public class MainActivity extends Activity {
             });
         }
         if (dirs.isEmpty() && screen != TRASH) menu.add("Mover a la bóveda", R.drawable.ic_lock, this::toVault);
+        if (selected.size() == 1) {
+            File one = selected.iterator().next();
+            if (one.isFile()) menu.add("Información y metadatos", R.drawable.ic_info, () -> InfoActivity.start(this, one));
+        }
         if (selected.size() == 1) menu.add("Renombrar", R.drawable.ic_edit, this::rename);
         menu.show();
     }
