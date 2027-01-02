@@ -749,7 +749,7 @@ public class MainActivity extends Activity {
                 .add("Fotos duplicadas", R.drawable.ic_copy, () -> { findMode = 0; findDuplicates(); })
                 .add("Fotos borrosas", R.drawable.ic_zoom_in, () -> chooseScope(1))
                 .add("Fotos oscuras", R.drawable.ic_night, () -> chooseScope(2))
-                .add("Fotos de un color", R.drawable.ic_palette, this::chooseColor)
+                .add("Fotos de un color", R.drawable.ic_palette, () -> chooseColor(null))
                 .show();
     }
 
@@ -759,7 +759,7 @@ public class MainActivity extends Activity {
     private java.util.Map<File, Float> colorShare = new java.util.HashMap<>();
 
     /** Asks which color to look for: a grid of color dots. */
-    private void chooseColor() {
+    private void chooseColor(File album) {
         LinearLayout grid = new LinearLayout(this);
         grid.setOrientation(LinearLayout.VERTICAL);
         grid.setPadding(dp(10), dp(6), dp(10), dp(6));
@@ -788,7 +788,8 @@ public class MainActivity extends Activity {
             item.setOnClickListener(v -> {
                 if (dlg[0] != null) dlg[0].dismiss();
                 findColor = idx;
-                chooseScope(3);
+                if (album != null) { findMode = 3; findDir = album; findWeak(); }
+                else chooseScope(3);
             });
             line.addView(item, new LinearLayout.LayoutParams(0, -2, 1));
         }
@@ -1114,6 +1115,8 @@ public class MainActivity extends Activity {
             names.add("Presentación");
             runs.add(this::slideshow);
             if (dir == null) {
+                names.add("Fotos duplicadas");
+                runs.add(() -> { findMode = 0; findDuplicates(); });
                 names.add("Estadísticas");
                 runs.add(this::stats);
                 names.add("Fijar como inicio");
@@ -1134,6 +1137,13 @@ public class MainActivity extends Activity {
                 if (Util.media(dir).isEmpty()) Util.toast(this, "Este álbum no tiene fotos ni videos");
                 else startActivity(new Intent(this, SortActivity.class).putExtra("src", dir.getPath()));
             });
+            final File album = dir;
+            names.add("Fotos borrosas");
+            runs.add(() -> { findMode = 1; findDir = album; findWeak(); });
+            names.add("Fotos oscuras");
+            runs.add(() -> { findMode = 2; findDir = album; findWeak(); });
+            names.add("Fotos de un color");
+            runs.add(() -> chooseColor(album));
             names.add("Nuevo subálbum");
             runs.add(this::newAlbum);
         }
@@ -1244,6 +1254,10 @@ public class MainActivity extends Activity {
             case "Cambiar diseño": return R.drawable.ic_albums;
             case "Presentación": return R.drawable.ic_play;
             case "Limpiar álbum": return R.drawable.ic_swipe;
+            case "Fotos borrosas": return R.drawable.ic_zoom_in;
+            case "Fotos oscuras": return R.drawable.ic_night;
+            case "Fotos de un color": return R.drawable.ic_palette;
+            case "Fotos duplicadas": return R.drawable.ic_copy;
             case "Ordenar en dos álbumes": return R.drawable.ic_albums;
             case "Estadísticas": return R.drawable.ic_usage;
             case "Fijar como inicio": return R.drawable.ic_pages;
