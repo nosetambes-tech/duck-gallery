@@ -843,9 +843,41 @@ public class MainActivity extends Activity {
                 .show();
     }
 
+    private int scanDone, scanTotal;
+    private String scanUnit = "analizadas";
+
+    /** Live counter shown while a search runs: how many are done and how many there are in total. */
+    private View progressPanel() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setGravity(Gravity.CENTER_HORIZONTAL);
+        box.setPadding(dp(24), dp(40), dp(24), dp(40));
+        box.setBackground(round(Look.card(), 26));
+        TextView big = text(scanDone + " de " + scanTotal, 34, Gravity.CENTER);
+        big.setTypeface(Look.bold());
+        box.addView(big);
+        TextView sub = text("fotos " + scanUnit, 15, Gravity.CENTER);
+        sub.setTextColor(0xFF999999);
+        box.addView(sub);
+        ProgressBar bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        bar.setMax(Math.max(1, scanTotal));
+        bar.setProgress(Math.min(scanDone, Math.max(1, scanTotal)));
+        bar.setProgressTintList(android.content.res.ColorStateList.valueOf(Ui.BLUE));
+        LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(-1, dp(6));
+        bl.topMargin = dp(18);
+        box.addView(bar, bl);
+        TextView hint = text(scanTotal == 0 ? "No hay fotos para revisar" : "Puedes salir: la búsqueda sigue y lo ya medido queda guardado", 12, Gravity.CENTER);
+        hint.setTextColor(0xFF999999);
+        hint.setPadding(0, dp(14), 0, 0);
+        box.addView(hint);
+        FrameLayout out = new FrameLayout(this);
+        out.setPadding(dp(8), dp(8), dp(8), dp(8));
+        out.addView(box);
+        return out;
+    }
+
     private void findWeak() {
         weak = null;
-        open(DUPLICATES);
         final int mode = findMode;
         final int wantColor = findColor;
         final File only = findDir;
@@ -855,9 +887,14 @@ public class MainActivity extends Activity {
         weakProgress = "";
         final List<File> work = new ArrayList<>();
         for (File f : files) if (!(Util.isVideo(f) || Util.isGif(f) || PhotoLock.is(f) || !f.isFile())) work.add(f);
+        scanTotal = work.size();
+        scanDone = 0;
+        scanUnit = "analizadas";
+        open(DUPLICATES);
         Thread t = new Thread(() -> {
             Analyzer.run(this, work, (d, total) -> runOnUiThread(() -> {
                 if (token != weakToken || isDestroyed()) return;
+                scanDone = work.size() - total + d; // photos measured in earlier searches already count
                 weakProgress = total == 0 ? "" : d + " de " + total;
                 if (weak == null && screen == DUPLICATES && dir == null) build();
             }), () -> token != weakToken || isDestroyed());
@@ -931,8 +968,8 @@ public class MainActivity extends Activity {
         String what = findMode == 1 ? "borrosas" : findMode == 2 ? "oscuras" : "de color " + COLOR_NAMES[findColor];
         String listTitle = findMode == 1 ? "Fotos borrosas" : findMode == 2 ? "Fotos oscuras" : "Color " + COLOR_NAMES[findColor];
         if (weak == null) {
-            rows.add(label("Analizando fotos…" + (weakProgress.isEmpty() ? "" : " " + weakProgress)
-                    + (weakProgress.isEmpty() ? "" : "\nSolo la primera vez tarda: luego es casi instantáneo")));
+            rows.add(label("Analizando fotos…"));
+            rows.add(wrap(progressPanel()));
             return;
         }
         weak.removeIf(f -> !f.exists());
@@ -1033,18 +1070,29 @@ public class MainActivity extends Activity {
 
     private void findDuplicates() {
         duplicates = null;
-        open(DUPLICATES);
         List<File> files = new ArrayList<>(library.media);
+        scanTotal = files.size();
+        scanDone = 0;
+        scanUnit = "comparadas";
+        open(DUPLICATES);
         scanner.execute(() -> {
             Map<Long, List<File>> bySize = new HashMap<>();
             for (File f : files) if (!PhotoLock.is(f)) bySize.computeIfAbsent(f.length(), k -> new ArrayList<>()).add(f);
             List<List<File>> found = new ArrayList<>();
+            int alone = 0;
+            for (List<File> same : bySize.values()) if (same.size() < 2) alone += same.size();
+            final int[] seen = {alone}; // files with a unique size need no comparing
+            runOnUiThread(() -> { scanDone = seen[0]; if (duplicates == null && screen == DUPLICATES && findMode == 0) build(); });
             for (List<File> same : bySize.values()) {
                 if (same.size() < 2) continue;
                 Map<String, List<File>> byContent = new HashMap<>();
                 for (File f : same) {
                     String h = hash(f);
                     if (h != null) byContent.computeIfAbsent(h, k -> new ArrayList<>()).add(f);
+                    if (++seen[0] % 10 == 0) {
+                        final int now = seen[0];
+                        runOnUiThread(() -> { scanDone = now; if (duplicates == null && screen == DUPLICATES && findMode == 0 && dir == null) build(); });
+                    }
                 }
                 for (List<File> g : byContent.values()) if (g.size() > 1) found.add(g);
             }
@@ -1070,7 +1118,8 @@ public class MainActivity extends Activity {
     private void buildDuplicates() {
         if (findMode != 0) { buildWeak(); return; }
         if (duplicates == null) {
-            rows.add(label("Buscando…"));
+            rows.add(label("Buscando archivos repetidos…"));
+            rows.add(wrap(progressPanel()));
             return;
         }
         for (List<File> g : duplicates) g.removeIf(f -> !f.exists());
