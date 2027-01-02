@@ -980,17 +980,15 @@ public class MainActivity extends Activity {
         box.addView(head, new LinearLayout.LayoutParams(-1, -2));
 
         LinearLayout r1 = new LinearLayout(this);
-        r1.addView(actionTile(R.drawable.ic_swipe, 0xFF2BB3A3, "Limpiar", "Deslizar y borrar", () ->
+        r1.addView(actionTile(R.drawable.ic_swipe, 0xFF2BB3A3, "Limpiar", "Deslizar · doble toque ♥", () ->
                 SwipeCleanActivity.startWith(this, listTitle, all)), tileLp());
-        if (findMode == 3) r1.addView(actionTile(R.drawable.ic_albums, 0xFF3B82F6, "Ordenar", "A dos álbumes", () ->
+        r1.addView(actionTile(R.drawable.ic_albums, 0xFF3B82F6, "Ordenar", "A dos álbumes", () ->
                 SortActivity.startWith(this, all)), tileLp());
-        else r1.addView(actionTile(R.drawable.ic_zoom_in, 0xFF3B82F6, "Revisar", "Una por una", () -> reviewWeak(all, listTitle)), tileLp());
         LinearLayout.LayoutParams l1 = new LinearLayout.LayoutParams(-1, -2);
         l1.topMargin = dp(8);
         box.addView(r1, l1);
 
         LinearLayout r2 = new LinearLayout(this);
-        if (findMode == 3) r2.addView(actionTile(R.drawable.ic_zoom_in, 0xFF8E5BE8, "Revisar", "Una por una", () -> reviewWeak(all, listTitle)), tileLp());
         r2.addView(actionTile(R.drawable.ic_trash, 0xFFE0434B, "Papelera", "Enviar las " + all.size(), () -> Util.confirmTrash(this, all, () -> {
             Util.delete(this, all);
             weak = null;
@@ -1030,13 +1028,6 @@ public class MainActivity extends Activity {
         t.addView(b);
         t.setOnClickListener(v -> run.run());
         return t;
-    }
-
-    private void reviewWeak(List<File> all, String listTitle) {
-        List<List<File>> g = new ArrayList<>();
-        for (File f : all) g.add(Collections.singletonList(f));
-        ReviewActivity.label = listTitle;
-        ReviewActivity.start(this, findMode, g);
     }
 
     private void findDuplicates() {
