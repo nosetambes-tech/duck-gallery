@@ -589,6 +589,27 @@ final class Vault {
         return out;
     }
 
+    static final int IMAGE = 0, VIDEO = 1, AUDIO = 2, PDF = 3, TEXT = 4, OTHER = 5;
+
+    private static boolean ends(String n, String... exts) {
+        for (String e : exts) if (n.endsWith(e)) return true;
+        return false;
+    }
+
+    /** What a vault file is, judged by its real (encrypted inside) name. */
+    static int kind(File f) {
+        String n = nameOf(f).toLowerCase(Locale.ROOT);
+        if (ends(n, ".mp4", ".mkv", ".webm", ".3gp", ".mov", ".avi")) return VIDEO;
+        if (ends(n, ".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp", ".heic", ".heif", ".avif")) return IMAGE;
+        if (ends(n, ".mp3", ".m4a", ".aac", ".wav", ".ogg", ".oga", ".opus", ".flac", ".amr", ".mid")) return AUDIO;
+        if (ends(n, ".pdf")) return PDF;
+        if (ends(n, ".txt", ".md", ".csv", ".json", ".xml", ".log", ".html", ".htm", ".ini", ".yml", ".yaml", ".srt", ".vcf", ".ics")) return TEXT;
+        return OTHER;
+    }
+
+    /** Pictures and videos: the ones the photo viewer can swipe through. */
+    static boolean isMedia(File f) { int k = kind(f); return k == IMAGE || k == VIDEO; }
+
     static boolean isVideo(File f) {
         String n = nameOf(f).toLowerCase(Locale.ROOT);
         for (String e : new String[]{".mp4", ".mkv", ".webm", ".3gp", ".mov", ".avi"}) if (n.endsWith(e)) return true;

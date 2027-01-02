@@ -435,7 +435,7 @@ public class VaultActivity extends Activity {
         more.setVisibility(selecting ? View.GONE : View.VISIBLE);
         lockNow.setVisibility(selecting ? View.GONE : View.VISIBLE);
         empty.setText(trashMode ? "La papelera de la bóveda está vacía." : all.isEmpty()
-                ? "La bóveda está vacía.\n\nToca ⋮ → «Importar» o, en la galería, selecciona fotos o videos, "
+                ? "La bóveda está vacía.\n\nToca ⋮ → «Importar» o, en la galería, selecciona fotos o videos (o importa cualquier archivo: documentos, audios, PDF…), "
                 + "toca «Más» y elige «Mover a la bóveda». Se cifran al entrar."
                 : "No hay archivos en este álbum.");
         empty.setVisibility(items.isEmpty() ? View.VISIBLE : View.GONE);
@@ -472,7 +472,7 @@ public class VaultActivity extends Activity {
 
     private void export(boolean remove) {
         final List<File> files = new ArrayList<>(picked);
-        VaultAuth.confirm(this, remove ? "Confirma para sacar de la bóveda" : "Confirma para exportar una copia", () -> {
+        VaultAuth.exportWarn(this, remove, () -> {
             final Vault.Added[] res = new Vault.Added[1];
             Work.run(this, "Desencriptando…", p -> res[0] = Vault.export(this, files, remove, p), err -> {
                 Vault.Added r = res[0];
@@ -536,7 +536,6 @@ public class VaultActivity extends Activity {
 
     private void importPick() {
         Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
-                .putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"image/*", "video/*"})
                 .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
         internal = true;
@@ -549,7 +548,7 @@ public class VaultActivity extends Activity {
             d.entry(R.drawable.ic_photos, "Todo", album == null && !trashMode, () -> { trashMode = false; album = null; reload(); });
             d.entry(R.drawable.ic_trash, "Papelera" + (trash > 0 ? " (" + trash + ")" : ""), trashMode, () -> { trashMode = true; album = null; reload(); });
             d.section("Crear y añadir");
-            d.entry(R.drawable.ic_download, "Importar fotos y videos", false, this::importPick);
+            d.entry(R.drawable.ic_download, "Importar archivos", false, this::importPick);
             d.entry(R.drawable.ic_add, "Nuevo álbum privado", false, this::newAlbum);
             d.entry(R.drawable.ic_check, "Seleccionar", false, () -> { selecting = true; refreshContent(); });
             d.section("Protección");
@@ -560,7 +559,7 @@ public class VaultActivity extends Activity {
 
     private void menu() {
         int trash = Vault.list(true).size();
-        String[] names = {"Seleccionar", "Importar fotos y videos", "Nuevo álbum privado",
+        String[] names = {"Seleccionar", "Importar archivos", "Nuevo álbum privado",
                 trashMode ? "Volver a la bóveda" : "Papelera de la bóveda" + (trash > 0 ? " (" + trash + ")" : ""),
                 "Seguridad", "Quitar la bóveda"};
         new Dlg(this).setTitle(Vault.name(this)).setIcon(R.drawable.ic_lock).setItems(names, (d, i) -> {
@@ -569,8 +568,7 @@ public class VaultActivity extends Activity {
                 refreshContent();
             } else if (i == 1) {
                 Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
-                        .putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"image/*", "video/*"})
-                        .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                                .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
                         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
                 internal = true;
                 startActivityForResult(pick, IMPORT);
@@ -673,11 +671,29 @@ public class VaultActivity extends Activity {
                 FrameLayout.LayoutParams m = new FrameLayout.LayoutParams(dp(26), dp(26), Gravity.TOP | Gravity.START);
                 m.setMargins(dp(8), dp(8), 0, 0);
                 cell.addView(mark, m);
+                TextView label = Ui.text(VaultActivity.this, "", 12, Look.text(), Gravity.CENTER);
+                label.setPadding(dp(6), dp(30), dp(6), dp(4));
+                cell.addView(label, new FrameLayout.LayoutParams(-1, -1));
             }
             int size = getResources().getDisplayMetrics().widthPixels / 3 - dp(2);
             cell.setLayoutParams(new AbsListView.LayoutParams(size, size));
             File f = items.get(i);
-            Thumbs.load(image, f, f.lastModified(), 320);
+            TextView label = (TextView) cell.getChildAt(3);
+            if (Vault.isMedia(f)) {
+                label.setVisibility(View.GONE);
+                Thumbs.load(image, f, f.lastModified(), 320);
+            } else {
+                // documents, audio and other files: no picture, just the type and the name
+                image.setTag(null);
+                image.setImageDrawable(null);
+                String n = Vault.nameOf(f);
+                int dot = n.lastIndexOf('.');
+                String ext = dot >= 0 && dot < n.length() - 1 ? n.substring(dot + 1).toUpperCase(Locale.ROOT) : "?";
+                label.setText(ext + "\n" + n);
+                label.setMaxLines(4);
+                label.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                label.setVisibility(View.VISIBLE);
+            }
             badge.setVisibility(Vault.isVideo(f) ? View.VISIBLE : View.GONE);
             mark.setVisibility(selecting ? View.VISIBLE : View.GONE);
             boolean on = picked.contains(f);
@@ -700,8 +716,11 @@ public class VaultActivity extends Activity {
             if (picked.isEmpty() && !trashMode) selecting = false;
             refreshContent();
         } else {
-            ViewerActivity.sequence = new ArrayList<>(items);
             internal = true;
+            if (!Vault.isMedia(f)) { VaultFileActivity.open(this, f); return; }
+            List<File> media = new ArrayList<>();
+            for (File x : items) if (Vault.isMedia(x)) media.add(x);
+            ViewerActivity.sequence = media;
             startActivity(new Intent(this, ViewerActivity.class).putExtra("path", f.getPath()));
         }
     }

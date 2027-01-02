@@ -202,8 +202,8 @@ public class ViewerActivity extends Activity {
     private void buttons() {
         bar.removeAllViews();
         if (vault) {
-            add("Sacar", R.drawable.ic_restore, () -> VaultAuth.confirm(this, "Confirma para sacar el archivo", () -> export(true)));
-            add("Exportar", R.drawable.ic_copy, () -> VaultAuth.confirm(this, "Confirma para exportar una copia", () -> export(false)));
+            add("Sacar", R.drawable.ic_restore, () -> VaultAuth.exportWarn(this, true, () -> export(true)));
+            add("Exportar", R.drawable.ic_copy, () -> VaultAuth.exportWarn(this, false, () -> export(false)));
             add("Eliminar", R.drawable.ic_trash, () -> {
                 if (Vault.useTrash(this)) Util.confirm(this, "¿Enviar a la papelera de la bóveda?", () -> {
                     Vault.toTrash(Collections.singletonList(file));

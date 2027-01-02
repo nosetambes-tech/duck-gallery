@@ -22,6 +22,14 @@ final class VaultAuth {
         ask(a, why, ok);
     }
 
+    /** Before a file leaves the protected storage: explains what happens, then asks for the code again. */
+    static void exportWarn(Activity a, boolean remove, Runnable ok) {
+        Util.confirm(a, remove
+                ? "El archivo saldrá de la bóveda y quedará SIN CIFRAR en tu galería, fuera del almacenamiento protegido: otras apps podrán leerlo. ¿Continuar?"
+                : "La copia exportada quedará SIN CIFRAR en tu galería, fuera del almacenamiento protegido: otras apps podrán leerla. El original sigue cifrado en la bóveda. ¿Continuar?",
+                () -> confirm(a, remove ? "Confirma para sacar de la bóveda" : "Confirma para exportar una copia", ok));
+    }
+
     private static void ask(Activity a, String title, Runnable ok) {
         final int method = Vault.method(a);
         final Dialog[] box = new Dialog[1];
