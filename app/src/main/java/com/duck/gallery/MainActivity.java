@@ -537,9 +537,22 @@ public class MainActivity extends Activity {
         return r;
     }
 
+    /** True when the folder, or one of its parents, was switched off for the Photos tab. */
+    private static boolean offTimeline(File dir, Set<String> off, Map<String, Boolean> cache) {
+        if (dir == null) return false;
+        String k = dir.getPath();
+        Boolean known = cache.get(k);
+        if (known != null) return known;
+        boolean r = off.contains(k) || offTimeline(dir.getParentFile(), off, cache);
+        cache.put(k, r);
+        return r;
+    }
+
     private void buildTimeline() {
         List<File> all = new ArrayList<>();
-        for (File f : library.media) if (matches(f)) all.add(f);
+        final Set<String> off = Store.offTimeline();
+        final Map<String, Boolean> offCache = new HashMap<>();
+        for (File f : library.media) if (matches(f) && (off.isEmpty() || !offTimeline(f.getParentFile(), off, offCache))) all.add(f);
         if (all.isEmpty()) {
             rows.add(label(loaded ? "No hay archivos" : "Cargando…"));
             return;
@@ -1190,6 +1203,12 @@ public class MainActivity extends Activity {
                 else startActivity(new Intent(this, SortActivity.class).putExtra("src", dir.getPath()));
             });
             final File album = dir;
+            final boolean shown = !Store.offTimeline().contains(album.getPath());
+            names.add(shown ? "No mostrar en Fotos" : "Mostrar en Fotos");
+            runs.add(() -> {
+                Store.setOffTimeline(Collections.singletonList(album), shown);
+                Util.toast(this, shown ? "Sus fotos ya no aparecen en la pantalla de Fotos" : "Sus fotos vuelven a aparecer en Fotos");
+            });
             names.add("Fotos borrosas");
             runs.add(() -> { findMode = 1; findDir = album; findWeak(); });
             names.add("Fotos oscuras");
@@ -1306,6 +1325,8 @@ public class MainActivity extends Activity {
             case "Cambiar diseño": return R.drawable.ic_albums;
             case "Presentación": return R.drawable.ic_play;
             case "Limpiar álbum": return R.drawable.ic_swipe;
+            case "No mostrar en Fotos": return R.drawable.ic_eye_off;
+            case "Mostrar en Fotos": return R.drawable.ic_photos;
             case "Fotos borrosas": return R.drawable.ic_zoom_in;
             case "Fotos oscuras": return R.drawable.ic_night;
             case "Fotos de un color": return R.drawable.ic_palette;
@@ -1939,6 +1960,12 @@ public class MainActivity extends Activity {
         List<File> dirs = new ArrayList<>(selected);
         dirs.removeIf(f -> !f.isDirectory());
         if (!dirs.isEmpty()) {
+            final boolean allShown = Collections.disjoint(Store.offTimeline(), paths(dirs));
+            menu.add(allShown ? "No mostrar en Fotos" : "Mostrar en Fotos", allShown ? R.drawable.ic_eye_off : R.drawable.ic_photos, () -> {
+                Store.setOffTimeline(dirs, allShown);
+                clearSelection();
+                build();
+            });
             menu.add("Ocultar álbum", R.drawable.ic_folder, () -> {
                 Store.setHidden(dirs, true);
                 clearSelection();

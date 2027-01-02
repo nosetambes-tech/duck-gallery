@@ -14,6 +14,7 @@ final class Store {
     static final File TRASH = new File(HOME, "trash");
     private static final File FAVORITES = new File(HOME, "favorites.properties");
     private static final File HIDDEN = new File(HOME, "hidden.properties");
+    private static final File NOPHOTOS = new File(HOME, "nophotos.properties");
     private static final File ORIGINS = new File(HOME, "trash.properties");
 
     static Properties read(File f) {
@@ -35,6 +36,10 @@ final class Store {
     static synchronized Set<String> favorites() { return new HashSet<>(read(FAVORITES).stringPropertyNames()); }
     static synchronized Set<String> hidden() { return new HashSet<>(read(HIDDEN).stringPropertyNames()); }
 
+    /** Albums (folders) whose photos are kept out of the Photos tab. */
+    static synchronized Set<String> offTimeline() { return new HashSet<>(read(NOPHOTOS).stringPropertyNames()); }
+    static synchronized void setOffTimeline(Collection<File> dirs, boolean on) { set(NOPHOTOS, dirs, on); }
+
     static boolean isFavorite(File f) { return favorites().contains(f.getPath()); }
 
     static synchronized void setFavorite(Collection<File> files, boolean on) { set(FAVORITES, files, on); }
@@ -48,7 +53,7 @@ final class Store {
 
     /** Keeps favorites and hidden albums after a move or rename. */
     static synchronized void moved(File from, File to) {
-        for (File store : new File[]{FAVORITES, HIDDEN}) {
+        for (File store : new File[]{FAVORITES, HIDDEN, NOPHOTOS}) {
             Properties p = read(store);
             boolean changed = false;
             for (String k : p.stringPropertyNames()) {
