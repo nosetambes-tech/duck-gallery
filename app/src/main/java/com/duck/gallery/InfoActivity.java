@@ -208,6 +208,8 @@ public class InfoActivity extends Activity {
             }
         }
 
+        if (r != null) body.addView(originCard(r));
+
         // base sections, in order of appearance
         LinkedHashMap<String, List<String[]>> sec = new LinkedHashMap<>();
         for (Object[] o : base) {
@@ -243,6 +245,96 @@ public class InfoActivity extends Activity {
         TextView hint = Ui.text(this, "Mantén pulsado un valor para copiarlo. Para borrar o editar estos datos usa «Analizar metadatos».", 12, grey(), Gravity.CENTER);
         hint.setPadding(dp(8), dp(18), dp(8), 0);
         body.addView(hint);
+    }
+
+    /** First value whose key (ignoring a prefix such as "EXIF · " or "tiff:") matches one of the names, in priority order. */
+    private static String pick(MetaScan.Result r, String... names) {
+        for (String n : names) {
+            for (MetaScan.Item it : r.items) {
+                String k = it.key;
+                int cut = Math.max(k.lastIndexOf(':'), Math.max(k.lastIndexOf('·'), k.lastIndexOf(' ')));
+                String tail = cut >= 0 ? k.substring(cut + 1).trim() : k;
+                if (tail.equalsIgnoreCase(n) || k.equalsIgnoreCase(n)) return it.value;
+            }
+        }
+        return null;
+    }
+
+    private static String or(String v) { return v == null || v.isEmpty() ? "No trae" : v; }
+
+    /** Plain-language answer to "where, with what and when was this taken?". */
+    private View originCard(MetaScan.Result r) {
+        List<String[]> rows = new ArrayList<>();
+        String make = pick(r, "Make", "Manufacturer"), model = pick(r, "Model");
+        String device = make == null ? model : model == null ? make : (model.toLowerCase(Locale.ROOT).startsWith(make.toLowerCase(Locale.ROOT)) ? model : make + " " + model);
+        rows.add(new String[]{"Dispositivo con el que se tomó", or(device), "0"});
+        String lens = pick(r, "LensModel", "LensMake");
+        if (lens != null) rows.add(new String[]{"Lente", lens, "0"});
+        String when = pick(r, "DateTimeOriginal", "DateTimeDigitized", "CreateDate", "DateTime", "Fecha de creación (mvhd)");
+        String off = pick(r, "OffsetTimeOriginal", "OffsetTime");
+        rows.add(new String[]{"Fecha y hora de captura", when == null ? "No trae (solo la fecha de modificación del archivo)" : when + (off != null ? "  (zona " + off + ")" : ""), "0"});
+        String soft = pick(r, "Software", "ProcessingSoftware", "CreatorTool");
+        if (soft != null) rows.add(new String[]{"Software / app", soft, "0"});
+        StringBuilder cam = new StringBuilder();
+        String[][] parts = {{"Exposición", "ExposureTime"}, {"Apertura", "FNumber"}, {"ISO", "ISO"}, {"Focal", "FocalLength"}, {"Flash", "Flash"}};
+        for (String[] pa : parts) { String v = pick(r, pa[1]); if (v != null) cam.append(cam.length() > 0 ? "  ·  " : "").append(pa[0]).append(' ').append(v); }
+        if (cam.length() > 0) rows.add(new String[]{"Ajustes de la cámara", cam.toString(), "0"});
+        String dir = pick(r, "GPSImgDirection");
+        if (r.hasGps()) {
+            rows.add(new String[]{"Ubicación (latitud, longitud)", String.format(Locale.US, "%.6f, %.6f", r.lat, r.lon), "2"});
+            String alt = pick(r, "GPSAltitude");
+            if (alt != null) rows.add(new String[]{"Altitud", alt, "2"});
+            if (dir != null) rows.add(new String[]{"Dirección hacia la que apuntaba", dir, "2"});
+            String area = pick(r, "GPSAreaInformation", "GPSProcessingMethod");
+            if (area != null) rows.add(new String[]{"Lugar / método GPS", area, "2"});
+        } else rows.add(new String[]{"Ubicación", "No trae (sin GPS en el archivo)", "0"});
+        rows.add(new String[]{"Origen probable", guessSource(r, device != null), "0"});
+        LinearLayout c = (LinearLayout) card("¿Dónde, con qué y cuándo se tomó?", rows, false);
+        if (r.hasGps()) {
+            final TextView place = Ui.press(Ui.text(this, "Ver el nombre del lugar", 14, Ui.BLUE, Gravity.START));
+            place.setPadding(0, dp(12), 0, dp(4));
+            place.setOnClickListener(v -> resolvePlace(r, place));
+            c.addView(place);
+        }
+        return c;
+    }
+
+    private String guessSource(MetaScan.Result r, boolean hasCamera) {
+        String n = file.getName().toLowerCase(Locale.ROOT), dir = String.valueOf(file.getParent()).toLowerCase(Locale.ROOT);
+        String by = null;
+        if (n.startsWith("screenshot") || dir.contains("screenshot") || n.contains("captura")) by = "una captura de pantalla";
+        else if (n.contains("-wa") || dir.contains("whatsapp")) by = "WhatsApp (recibida o enviada por ese chat)";
+        else if (n.startsWith("fb_img") || dir.contains("facebook")) by = "Facebook";
+        else if (dir.contains("telegram")) by = "Telegram";
+        else if (dir.contains("instagram")) by = "Instagram";
+        else if (dir.contains("download")) by = "una descarga";
+        else if (n.matches("[0-9a-f]{24,}\\..*")) by = "una descarga de internet (nombre generado por una web o app)";
+        String soft = pick(r, "Software", "CreatorTool", "ProcessingSoftware");
+        if (hasCamera && by == null) return "Tomada con la cámara del dispositivo indicado" + (soft != null ? " (luego pasó por: " + soft + ")" : "");
+        if (hasCamera) return "Hecha con una cámara, pero la carpeta o el nombre indican que vino de " + by;
+        if (by != null) return "Parece venir de " + by + "; no trae datos de cámara";
+        return "No trae datos de cámara: puede ser una captura, una descarga, un dibujo o una foto a la que le quitaron los metadatos";
+    }
+
+    /** Asks the phone's geocoder for the place name (it may use the internet, so only when tapped). */
+    private void resolvePlace(MetaScan.Result r, TextView out) {
+        out.setText("Buscando…");
+        new Thread(() -> {
+            String text;
+            try {
+                if (!android.location.Geocoder.isPresent()) throw new Exception("sin servicio");
+                List<android.location.Address> l = new android.location.Geocoder(this, new Locale("es")).getFromLocation(r.lat, r.lon, 1);
+                if (l == null || l.isEmpty()) throw new Exception("sin resultados");
+                android.location.Address a = l.get(0);
+                StringBuilder sb = new StringBuilder();
+                for (int i = 0; i <= a.getMaxAddressLineIndex(); i++) sb.append(i > 0 ? ", " : "").append(a.getAddressLine(i));
+                text = "Lugar: " + sb;
+            } catch (Throwable e) {
+                text = "No se pudo obtener el nombre (hace falta internet y el servicio de mapas del teléfono)";
+            }
+            final String t2 = text;
+            runOnUiThread(() -> { if (!dead) { out.setTextColor(Look.text()); out.setTextIsSelectable(true); out.setText(t2); } });
+        }).start();
     }
 
     private View note(String s) {
