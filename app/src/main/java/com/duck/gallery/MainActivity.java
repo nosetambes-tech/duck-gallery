@@ -588,6 +588,7 @@ public class MainActivity extends Activity {
         List<File> albums = library.albums();
         String q = query.toLowerCase();
         albums.removeIf(f -> !name(f).toLowerCase().contains(q));
+        albums.removeIf(f -> library.info(f).total == 0); // empty albums stay out of sight until they hold something
         sort(albums);
         shownAlbums = new ArrayList<>(albums);
         if (reorderOn()) rows.add(wrap(pill("Arrastra los álbumes para ordenarlos  ·  Listo", () -> { reordering = false; build(); })));
@@ -1871,6 +1872,7 @@ public class MainActivity extends Activity {
                 dir != null ? "Nombre del subálbum" : "Nombre del álbum", "Crear", "", s -> {
             File n = new File(parent, s);
             if (n.exists() || !n.mkdirs()) Util.toast(this, "No se pudo crear (¿ya existe?)");
+            else if (dir == null) Util.toast(this, "El álbum aparecerá aquí cuando tenga fotos");
             build();
         });
     }
